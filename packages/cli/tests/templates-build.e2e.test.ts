@@ -113,6 +113,7 @@ const startBrandApi = (): Promise<{ url: string; close: () => Promise<void> }> =
   new Promise((resolve) => {
     const brand = {
       id: "brand_7q2xk9mvt4znw8rh",
+      namespaceId: null,
       slug: "acme",
       name: "Acme",
       isDefault: true,

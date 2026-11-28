@@ -242,6 +242,7 @@ beforeAll(async () => {
         ...template("tmpl_4nv4te0000000000", String(payload["slug"])),
         entryPath: payload["entryPath"],
         name: payload["name"],
+        channel: payload["channel"] ?? "email",
       });
     }
     send(404, { _tag: "ResourceNotFoundError", resource: "Route", id: route, message: "no route" });
@@ -371,6 +372,41 @@ describe("samva templates add", () => {
     expect(calls.at(-1)).toStrictEqual({
       route: `POST /v1/templates/projects/${PROJECT_ID}/entries`,
       body: { entryPath: "emails/invitation.tsx", name: "Invitation", slug: "invitation" },
+    });
+  });
+
+  it("sends the channel of a local-only WhatsApp entry with explicit metadata", async () => {
+    await write(
+      "templates/receipt.tsx",
+      `import { defineTemplate, WhatsApp } from "@samva/markup";
+      export default defineTemplate({
+        id: "order-receipt",
+        whatsapp: () => <WhatsApp language="en_US" category="utility">
+          <WhatsApp.Body>Your order is ready</WhatsApp.Body>
+        </WhatsApp>,
+      });`,
+    );
+    const result = await cli([
+      "templates",
+      "add",
+      "templates/receipt.tsx",
+      "--slug",
+      "receipt",
+      "--name",
+      "Receipt",
+      "--json",
+    ]);
+
+    expect(result.code, result.stderr).toBe(0);
+    expect(data(result.stdout)).toMatchObject({ channel: "whatsapp" });
+    expect(calls.at(-1)).toStrictEqual({
+      route: `POST /v1/templates/projects/${PROJECT_ID}/entries`,
+      body: {
+        entryPath: "templates/receipt.tsx",
+        name: "Receipt",
+        slug: "receipt",
+        channel: "whatsapp",
+      },
     });
   });
 

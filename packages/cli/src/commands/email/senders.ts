@@ -8,7 +8,7 @@ import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as Email from "samva/effect/email";
 
-import { getConflictError, toCliApiError } from "../../errors";
+import { CliUsageError, getConflictError, toCliApiError } from "../../errors";
 import { getClientProvider } from "../../lib/client";
 import { yesFlag } from "../../lib/confirm";
 import { deriveOverride } from "../../lib/derive/curated";
@@ -217,6 +217,66 @@ const check = deriveOverride(
   ]),
 );
 
+const update = deriveOverride(
+  "update",
+  {
+    id: Argument.String("id").pipe(Argument.withDescription("Sender id to update")),
+    name: Flag.String("name").pipe(
+      Flag.withDescription("Display name. Pass an empty string to clear it"),
+      Flag.optional,
+    ),
+    replyTo: Flag.String("reply-to").pipe(
+      Flag.withDescription("Comma-separated Reply-To addresses. Pass an empty string to inherit"),
+      Flag.optional,
+    ),
+    dryRun: Flag.Boolean("dry-run").pipe(
+      Flag.withDescription("Print the planned change without calling the API"),
+      Flag.withDefault(false),
+    ),
+    json: jsonFlag,
+  },
+  {
+    prepare: ({ id, name, replyTo }) =>
+      Effect.gen(function* () {
+        const displayName = Option.getOrUndefined(name);
+        const addresses = Option.getOrUndefined(replyTo)?.trim();
+        if (displayName === undefined && addresses === undefined)
+          return yield* new CliUsageError({
+            code: "sender_update_requires_fields",
+            message:
+              'Pass --name or --reply-to. Example: samva email senders update sender_1234567890abcdef --name "Store support"',
+          });
+        return {
+          id,
+          name: displayName === "" ? null : displayName,
+          replyToEmails:
+            addresses === "" ? null : addresses?.split(",").map((address) => address.trim()),
+        };
+      }),
+    call: (request) => Email.updateSender(request),
+    failure: "Could not update sender",
+    preview: {
+      data: (request) => ({ dryRun: true, action: "email.senders.update", ...request }),
+      render: ({ id, name, replyToEmails }) =>
+        printFields([
+          ["[dry-run] Sender", id],
+          ["Display name", name === null ? "(clear)" : name],
+          ["Reply-To", replyToEmails === null ? "(inherit)" : replyToEmails?.join(", ")],
+        ]),
+    },
+    render: (_data, _input, request) => Console.log(`Updated sender ${request.id}.`),
+  },
+).pipe(
+  Command.withDescription("Update a sender's display name or Reply-To addresses"),
+  Command.withExamples([
+    {
+      command:
+        'samva email senders update sender_1234567890abcdef --name "Store support" --dry-run',
+    },
+    { command: "samva email senders update sender_1234567890abcdef --reply-to help@example.com" },
+  ]),
+);
+
 const setDefault = deriveOverride(
   "set-default",
   {
@@ -292,5 +352,5 @@ export const sendersCommand = Command.make("senders").pipe(
   Command.withExamples([
     { command: "samva email senders list", description: "List sender addresses" },
   ]),
-  Command.withSubcommands([list, add, check, setDefault, remove]),
+  Command.withSubcommands([list, add, check, update, setDefault, remove]),
 );

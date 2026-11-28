@@ -21,7 +21,7 @@ import { deriveOverride } from "../lib/derive/curated";
 import { jsonFlag, printFields, printJson, truncateForDisplay } from "../lib/output";
 
 /**
- * `samva brands` — the organization's brands from a terminal. `pull` writes the
+ * `samva brands` — brands in the addressed scope from a terminal. `pull` writes the
  * snapshot the template commands resolve `samva:brand` from when it cannot reach the
  * API; `push` validates brand CSS against the grammar the API enforces before
  * uploading it. Neither touches the project's `theme.css`, which imports the
@@ -38,9 +38,17 @@ const SNAPSHOT_DIR = [".samva", "brands"] as const;
 const SNAPSHOT_VERSION = 1;
 
 const slugArgument = Argument.String("slug").pipe(
-  Argument.withDescription("Brand slug; omit for the organization's default brand"),
+  Argument.withDescription("Brand slug; omit for the addressed scope's default brand"),
   Argument.optional,
 );
+
+const namespaceFlag = Flag.String("namespace-id").pipe(
+  Flag.withDescription("Namespace to address with an organization credential"),
+  Flag.optional,
+);
+
+const namespaceInput = (namespaceId: Option.Option<string>) =>
+  Option.isSome(namespaceId) ? { namespaceId: namespaceId.value } : {};
 
 const projectFlag = Flag.Directory("project").pipe(
   Flag.withDescription("Email project root (where theme.css lives)"),
@@ -49,16 +57,16 @@ const projectFlag = Flag.Directory("project").pipe(
 
 const apiFailure = (prefix: string) => (error: unknown) => toCliApiError(prefix, error);
 
-/** One brand by slug, or the organization's default brand when no slug is given. */
-const fetchBrand = (slug: string | undefined) =>
+/** One brand by slug, or the addressed scope's default brand when no slug is given. */
+const fetchBrand = (slug: string | undefined, namespaceId: Option.Option<string>) =>
   Effect.gen(function* () {
     const client = yield* getClientProvider;
     if (slug !== undefined)
-      return yield* Brands.get({ slug }).pipe(
+      return yield* Brands.get({ slug, ...namespaceInput(namespaceId) }).pipe(
         client.provide,
         Effect.mapError(apiFailure(`Could not get brand ${slug}`)),
       );
-    const { items } = yield* Brands.list().pipe(
+    const { items } = yield* Brands.list(namespaceInput(namespaceId)).pipe(
       client.provide,
       Effect.mapError(apiFailure("Could not list brands")),
     );
@@ -72,9 +80,10 @@ const fetchBrand = (slug: string | undefined) =>
 
 const list = deriveOverride(
   "list",
-  { json: jsonFlag },
+  { namespaceId: namespaceFlag, json: jsonFlag },
   {
-    call: () => Brands.list(),
+    mapInput: ({ namespaceId }) => namespaceInput(namespaceId),
+    call: (request) => Brands.list(request),
     failure: "Could not list brands",
     render: (data) =>
       Effect.gen(function* () {
@@ -90,7 +99,7 @@ const list = deriveOverride(
       }),
   },
 ).pipe(
-  Command.withDescription("List the organization's brands, the default brand first"),
+  Command.withDescription("List brands in the addressed scope, the default brand first"),
   Command.withExamples([
     { command: "samva brands list" },
     { command: "samva brands list --json", description: "Machine-readable brand list" },
@@ -101,6 +110,7 @@ const create = deriveOverride(
   "create",
   {
     slug: Argument.String("slug").pipe(Argument.withDescription("Unique brand slug")),
+    namespaceId: namespaceFlag,
     name: Flag.String("name").pipe(Flag.withDescription("Brand display name")),
     cssFile: Flag.String("css-file").pipe(
       Flag.withDescription("Brand theme CSS file"),
@@ -109,7 +119,7 @@ const create = deriveOverride(
     json: jsonFlag,
   },
   {
-    prepare: ({ slug, name, cssFile }) =>
+    prepare: ({ slug, name, cssFile, namespaceId }) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const css = Option.isSome(cssFile)
@@ -122,7 +132,12 @@ const create = deriveOverride(
                 ),
               )
           : undefined;
-        return { slug, name, ...(css === undefined ? {} : { css }) };
+        return {
+          slug,
+          name,
+          ...namespaceInput(namespaceId),
+          ...(css === undefined ? {} : { css }),
+        };
       }),
     call: (request) => Brands.create(request),
     failure: "Could not create brand",
@@ -133,15 +148,19 @@ const create = deriveOverride(
   Command.withExamples([{ command: 'samva brands create acme --name "Acme" --json' }]),
 );
 
-const get = Command.make("get", { slug: slugArgument, json: jsonFlag }).pipe(
+const get = Command.make("get", {
+  slug: slugArgument,
+  namespaceId: namespaceFlag,
+  json: jsonFlag,
+}).pipe(
   Command.withDescription("Show one brand: its CSS, assets, footer and digest"),
   Command.withExamples([
     { command: "samva brands get", description: "Show the default brand" },
     { command: "samva brands get acme --json" },
   ]),
-  Command.withHandler(({ slug, json }) =>
+  Command.withHandler(({ slug, namespaceId, json }) =>
     Effect.gen(function* () {
-      const brand = yield* fetchBrand(Option.getOrUndefined(slug));
+      const brand = yield* fetchBrand(Option.getOrUndefined(slug), namespaceId);
       if (json) return yield* printJson(brand);
       yield* printFields([
         ["Slug", brand.slug],
@@ -159,6 +178,7 @@ const get = Command.make("get", { slug: slugArgument, json: jsonFlag }).pipe(
 
 const pull = Command.make("pull", {
   slug: slugArgument,
+  namespaceId: namespaceFlag,
   project: projectFlag,
   json: jsonFlag,
 }).pipe(
@@ -169,9 +189,9 @@ const pull = Command.make("pull", {
     { command: "samva brands pull", description: "Snapshot the default brand" },
     { command: "samva brands pull acme --project ./emails-project" },
   ]),
-  Command.withHandler(({ slug, project, json }) =>
+  Command.withHandler(({ slug, namespaceId, project, json }) =>
     Effect.gen(function* () {
-      const brand = yield* fetchBrand(Option.getOrUndefined(slug));
+      const brand = yield* fetchBrand(Option.getOrUndefined(slug), namespaceId);
       const pulledAt = new Date(yield* Clock.currentTimeMillis).toISOString();
       const root = resolve(project);
       const directory = join(root, ...SNAPSHOT_DIR);
@@ -212,10 +232,11 @@ const pull = Command.make("pull", {
 );
 
 const push = Command.make("push", {
+  namespaceId: namespaceFlag,
   file: Argument.String("file").pipe(Argument.withDescription("Brand CSS file to upload")),
   brand: Flag.String("brand").pipe(
     Flag.withDescription(
-      "Slug of the brand to update; defaults to the organization's default brand",
+      "Slug of the brand to update; defaults to the addressed scope's default brand",
     ),
     Flag.optional,
   ),
@@ -230,14 +251,14 @@ const push = Command.make("push", {
   json: jsonFlag,
 }).pipe(
   Command.withDescription(
-    "Validate brand CSS locally and replace a brand's CSS with it. Published templates keep their brand until republished.",
+    "Validate brand CSS locally and replace a brand's CSS with it. Namespace sends use the current default when the template imports bare samva:brand.",
   ),
   Command.withExamples([
     { command: "samva brands push brand.css", description: "Update the default brand's CSS" },
     { command: "samva brands push brand.css --brand acme --dry-run" },
     { command: 'samva brands push brand.css --name "Acme"', description: "Also rename the brand" },
   ]),
-  Command.withHandler(({ file, brand, name, dryRun, json }) =>
+  Command.withHandler(({ file, brand, namespaceId, name, dryRun, json }) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const css = yield* fs.readFileString(file).pipe(
@@ -283,10 +304,11 @@ const push = Command.make("push", {
         if (json) return yield* printJson(result);
         return yield* Console.log(`${file} is valid brand CSS. Nothing was uploaded.`);
       }
-      const slug = named ?? (yield* fetchBrand(undefined)).slug;
+      const slug = named ?? (yield* fetchBrand(undefined, namespaceId)).slug;
       const client = yield* getClientProvider;
       const updated = yield* Brands.update({
         slug,
+        ...namespaceInput(namespaceId),
         css,
         ...(Option.isSome(name) ? { name: name.value } : {}),
       }).pipe(client.provide, Effect.mapError(apiFailure(`Could not update brand ${slug}`)));
@@ -299,9 +321,7 @@ const push = Command.make("push", {
       };
       if (json) return yield* printJson(result);
       yield* Console.log(`Updated brand ${updated.slug} from ${file}.`);
-      yield* Effect.logInfo(
-        "Published templates keep the brand they were built against until they are republished.",
-      );
+      yield* Effect.logInfo("Namespace sends using bare samva:brand use the current default.");
     }).pipe(json ? Effect.provideService(References.MinimumLogLevel, "None") : identity),
   ),
 );
@@ -317,11 +337,12 @@ const makeDefault = deriveOverride(
   "default",
   {
     slug: requiredSlugArgument,
+    namespaceId: namespaceFlag,
     dryRun: dryRunFlag,
     json: jsonFlag,
   },
   {
-    mapInput: ({ slug }) => ({ slug }),
+    mapInput: ({ slug, namespaceId }) => ({ slug, ...namespaceInput(namespaceId) }),
     call: (request) => Brands.setDefault(request),
     failure: (error, request) =>
       toCliApiError(`Could not make brand ${request.slug} the default`, error),
@@ -338,9 +359,7 @@ const makeDefault = deriveOverride(
     render: (brand) => Console.log(`Brand ${brand.slug} (${brand.name}) is now the default.`),
   },
 ).pipe(
-  Command.withDescription(
-    "Make a brand the organization's default: bare samva:brand and domains without a brand resolve to it",
-  ),
+  Command.withDescription("Make a brand the default in its organization or namespace"),
   Command.withExamples([
     { command: "samva brands default acme" },
     { command: "samva brands default acme --dry-run --json" },
@@ -351,12 +370,13 @@ const remove = deriveOverride(
   "remove",
   {
     slug: requiredSlugArgument,
+    namespaceId: namespaceFlag,
     dryRun: dryRunFlag,
     yes: yesFlag(),
     json: jsonFlag,
   },
   {
-    mapInput: ({ slug }) => ({ slug }),
+    mapInput: ({ slug, namespaceId }) => ({ slug, ...namespaceInput(namespaceId) }),
     call: (request) => Brands.remove(request),
     failure: (error, request) => toCliApiError(`Could not remove brand ${request.slug}`, error),
     preview: {
@@ -387,7 +407,7 @@ const remove = deriveOverride(
 
 export const brandsCommand = Command.make("brands").pipe(
   Command.withDescription(
-    "List, snapshot, update, and delete the organization's brands (what samva:brand resolves to)",
+    "List, snapshot, update, and delete brands in the addressed scope (what samva:brand resolves to)",
   ),
   Command.withExamples([
     { command: "samva brands list" },

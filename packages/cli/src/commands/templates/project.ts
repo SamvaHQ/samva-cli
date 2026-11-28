@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
 import { Digest } from "@samva/core/shared/digest";
-import { declaredTemplateId } from "@samva/core/templates/declared-id";
+import { declaredTemplateEntry } from "@samva/core/templates/declared-id";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -518,19 +518,15 @@ const humanize = (id: string): string => {
 };
 
 /**
- * The `defineTemplate` id a local entry declares: read from its syntax when it states the id
- * plainly, else from a build of the project, which runs the project's toolchain.
+ * Read the local declaration before the file reaches the project repository.
  */
-const declaredEntryId = Effect.fn("Templates.declaredEntryId")(function* (entryPath: string) {
+const localEntry = Effect.fn("Templates.localEntry")(function* (entryPath: string) {
   const source = yield* Effect.tryPromise({
     try: () => Bun.file(entryPath).text(),
     catch: (cause) =>
       new SamvaCliError({ message: `Could not read ${entryPath}: ${String(cause)}` }),
   });
-  const declared = declaredTemplateId(source);
-  if (declared !== undefined) return declared;
-  const built = yield* buildDir(undefined, undefined);
-  return built.files.find(({ id }) => id === entryPath)?.template?.template;
+  return declaredTemplateEntry(source);
 });
 
 export const add = Command.make("add", {
@@ -567,12 +563,20 @@ export const add = Command.make("add", {
       const project = yield* resolveProjectId(projectId);
       const explicitSlug = Option.getOrUndefined(slug);
       const explicitName = Option.getOrUndefined(name);
-      const declared =
-        explicitSlug !== undefined && explicitName !== undefined
-          ? undefined
-          : (yield* Effect.promise(() => Bun.file(entry).exists()))
-            ? yield* declaredEntryId(entry)
-            : undefined;
+      const local = (yield* Effect.promise(() => Bun.file(entry).exists()))
+        ? yield* localEntry(entry)
+        : undefined;
+      const built =
+        local !== undefined &&
+        local.id === undefined &&
+        (explicitSlug === undefined || explicitName === undefined)
+          ? (yield* buildDir(undefined, undefined)).files.find(({ id }) => id === entry)?.template
+          : undefined;
+      const declared = local?.id ?? built?.template;
+      const channels = local?.channels.length ? local.channels : built?.channels;
+      const channel = channels?.find(
+        (candidate) => candidate === "email" || candidate === "whatsapp",
+      );
       const resolvedSlug = explicitSlug ?? declared;
       if (resolvedSlug === undefined) {
         return yield* new SamvaCliError({
@@ -589,6 +593,7 @@ export const add = Command.make("add", {
         entryPath: entry,
         name: explicitName ?? humanize(declared ?? resolvedSlug),
         slug: resolvedSlug,
+        ...(channel === undefined ? {} : { channel }),
       };
       if (dryRun) {
         const result = { action: "templates.add", dryRun: true, request };

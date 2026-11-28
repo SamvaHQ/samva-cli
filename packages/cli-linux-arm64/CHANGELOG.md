@@ -1,3 +1,42 @@
+## @samva/cli-linux-arm64@0.47.1
+
+### Edit sender names and Reply-To addresses
+
+Update an email sender without re-verifying its address with `email.updateSender` or
+`samva email senders update`. The sender’s Reply-To overrides the domain and organization
+defaults. Template and request values take precedence.
+
+### Read deliverability insights for a sending domain
+
+Organizations with the Deliverability Insights add-on can read delivery, bounce, and complaint
+rates by mailbox provider, plus Samva-tracked opens and clicks and recommendations for the
+domain.
+
+### Register email and WhatsApp templates in one project
+
+`samva templates add` registers local entries using their declared channel. SDK callers can pass
+`channel` to `templates.addEntry` when the source is still local. Samva checks the channel against
+the project source when available and against the saved commit at publication.
+
+### Read estimated WhatsApp cost per delivery
+
+Message delivery responses report the rate category alongside the amount and currency of the
+WhatsApp estimate. WhatsApp send and delivery status webhooks carry
+`data.estimatedProviderCost`, including zero-cost deliveries.
+
+WhatsApp integrations should use `data.estimatedProviderCost` in place of `data.cost`.
+SMS webhooks still expose `data.cost` when Telnyx reports it.
+
+### Set tracking and a topic on a journey email step
+
+Set `tracking.opens` or `tracking.clicks` in a `send_email` step to override the organization's
+tracking defaults. Set `topicName` to use a named topic in the run's namespace for subscription
+checks and unsubscribe links.
+
+### Return to your app after Domain Connect
+
+Pass `returnUrl` when you build an apply URL for a sending domain or a custom tracking domain. After the registrar returns, Samva handles the result and sends the browser back to your app with the outcome and domain IDs.
+
 ## @samva/cli-linux-arm64@0.47.0
 
 ### Run WhatsApp Flows in a namespace

@@ -95,6 +95,7 @@ export const curatedOverrides: Readonly<Record<string, string>> = {
   "email.listSenders": "email senders list",
   "email.addSender": "email senders add",
   "email.checkSenderVerification": "email senders check",
+  "email.updateSender": "email senders update",
   "email.removeSender": "email senders remove",
   "email.setDefaultSender": "email senders set-default",
   "email.updateCatchAllConfig": "email receiving update",

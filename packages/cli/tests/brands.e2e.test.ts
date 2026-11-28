@@ -15,6 +15,7 @@ import { runCli as runCliProcess, type CliOptions } from "./support/run-cli";
 const now = "2026-09-26T00:00:00.000Z";
 const brand = (slug: string, isDefault: boolean) => ({
   id: "brand_7q2xk9mvt4znw8rh",
+  namespaceId: null,
   slug,
   name: slug === "acme" ? "Acme" : "Promo",
   isDefault,
@@ -54,7 +55,11 @@ const startApi = (): Promise<{
         if (req.method === "GET" && req.url === "/v1/brands") return reply(200, { items: brands });
         if (req.method === "POST" && req.url === "/v1/brands") {
           const input = JSON.parse(body);
-          return reply(201, { ...brand(input.slug, false), name: input.name });
+          return reply(201, {
+            ...brand(input.slug, false),
+            name: input.name,
+            namespaceId: input.namespaceId ?? null,
+          });
         }
         if (found === undefined)
           return reply(404, {
@@ -429,5 +434,22 @@ describe("samva brands create", () => {
         body: JSON.stringify({ slug: "new-brand", name: "New brand" }),
       },
     ]);
+  });
+
+  it("sends the selected namespace when creating a brand with an organization key", async () => {
+    const namespaceId = "ns_aaaaaaaaaaaaaaaa";
+    const result = await runCli([
+      "brands",
+      "create",
+      "namespace-brand",
+      "--name",
+      "Namespace brand",
+      "--namespace-id",
+      namespaceId,
+      "--json",
+    ]);
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    expect(parseResult(result.stdout, "brands.create")).toMatchObject({ namespaceId });
+    expect(JSON.parse(api.requests[0]?.body ?? "{}")).toMatchObject({ namespaceId });
   });
 });

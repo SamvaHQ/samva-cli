@@ -21,6 +21,8 @@ const server = createTestServer(async (req, res) => {
   const domain = emailDomainFixture({ shared: true });
   let body: unknown;
   if (req.method === "GET") body = { items: [domain], nextCursor: null };
+  else if (req.method === "PATCH" && req.url!.startsWith("/v1/email/senders/"))
+    body = { success: true, message: "Sender updated" };
   else if (req.url!.endsWith("/default")) body = { success: true, message: "Default sender set" };
   else if (req.method === "PATCH")
     body = {
@@ -56,6 +58,42 @@ const run = (args: string[]) =>
     configHome: home,
     env: { SAMVA_API_URL: apiUrl, SAMVA_API_KEY: "sk_test_shared" },
   });
+
+it("previews, sets, and clears sender metadata through the CLI", async () => {
+  const senderId = "sender_1234567890123456";
+  const args = [
+    "senders",
+    "update",
+    senderId,
+    "--reply-to",
+    "help@example.com, billing@example.com",
+  ];
+  const preview = await run([...args, "--dry-run", "--json"]);
+  expect(preview.code, preview.stderr).toBe(0);
+  expect(JSON.parse(preview.stdout).data).toMatchObject({
+    dryRun: true,
+    id: senderId,
+    replyToEmails: ["help@example.com", "billing@example.com"],
+  });
+  expect(requests).toEqual([]);
+
+  const updated = await run(args);
+  expect(updated.code, updated.stderr).toBe(0);
+  const cleared = await run(["senders", "update", senderId, "--name", "", "--reply-to", ""]);
+  expect(cleared.code, cleared.stderr).toBe(0);
+  expect(requests).toEqual([
+    {
+      method: "PATCH",
+      path: `/v1/email/senders/${senderId}`,
+      body: { replyToEmails: ["help@example.com", "billing@example.com"] },
+    },
+    {
+      method: "PATCH",
+      path: `/v1/email/senders/${senderId}`,
+      body: { name: null, replyToEmails: null },
+    },
+  ]);
+});
 
 describe("shared domains", () => {
   it("creates, filters and unshares through the API", async () => {
