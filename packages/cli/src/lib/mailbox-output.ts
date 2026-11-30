@@ -72,7 +72,8 @@ const endpointLine = (endpoint: WireEndpoint) => {
             ? `business account ${endpoint.businessAccountId}`
             : `phone number ${endpoint.phoneNumberId}`
         }`;
-  return `  ${endpoint.channel}: ${identity(endpoint.address, endpoint.displayName)} — ${where}; display name ${present(endpoint.displayName)}`;
+  const address = endpoint.channel === "email" ? endpoint.address : endpoint.addressDisplay;
+  return `  ${endpoint.channel}: ${identity(address, endpoint.displayName)} — ${where}; display name ${present(endpoint.displayName)}`;
 };
 export const printMailbox = (data: WireMailbox) =>
   Effect.gen(function* () {

@@ -1,4 +1,5 @@
-import { Console, Effect, Predicate } from "effect";
+import { ContactSummary, contactLabel } from "@samva/core/contacts/summary";
+import { Console, Effect, Predicate, Schema } from "effect";
 
 import { objectRows, printFields, printJson, printJsonLine } from "../output";
 import { Json, JsonLines, Quiet } from "../runtime";
@@ -14,7 +15,13 @@ const row = (value: unknown) =>
     ? Object.fromEntries(Object.entries(value).filter(([, entry]) => scalar(entry)))
     : { value };
 
-export const renderHuman = (value: unknown, verdict?: string) =>
+export const contactConnectionRow = (value: unknown) => {
+  const fields = row(value);
+  const contact = Predicate.isObject(value) ? value.contact : null;
+  return { ...fields, contact: Schema.is(ContactSummary)(contact) ? contactLabel(contact) : null };
+};
+
+export const renderHuman = (value: unknown, verdict?: string, tableRow = row) =>
   Effect.gen(function* () {
     if (yield* Quiet) return;
     if (verdict !== undefined) {
@@ -28,7 +35,7 @@ export const renderHuman = (value: unknown, verdict?: string) =>
         : undefined;
     if (items !== undefined) {
       if (items.length === 0) yield* Console.log("No results.");
-      else yield* Console.table(items.map(row));
+      else yield* Console.table(items.map(tableRow));
       if (Predicate.isObject(value) && typeof value.nextCursor === "string") {
         yield* printFields([["Next cursor", value.nextCursor]]);
       }

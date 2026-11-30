@@ -1884,6 +1884,7 @@ describe("mailbox commands on phone channels", () => {
     id: "mbxep_2234567890123456",
     channel: "whatsapp",
     address: "+14155550123",
+    addressDisplay: "+1 415 555 0123",
     displayName: null,
     default: true,
     businessAccountId: "waba_1234567890123456",
@@ -1915,7 +1916,7 @@ describe("mailbox commands on phone channels", () => {
     expect(result.code, result.stderr).toBe(0);
     assertRequest("POST", `/v1/mailboxes/${mailboxId}/endpoints`);
     expect(body()).toEqual({ channel: "whatsapp", address: "+14155550123" });
-    expect(result.stdout).toContain("whatsapp: +14155550123");
+    expect(result.stdout).toContain("whatsapp: +1 415 555 0123");
     expect(result.stdout).toContain("business account waba_1234567890123456");
     const line = result.stdout.split("\n").find((l) => l.includes("whatsapp:"));
     expect(line).not.toContain("domain");

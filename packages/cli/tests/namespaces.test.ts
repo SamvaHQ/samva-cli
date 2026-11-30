@@ -222,6 +222,7 @@ describe("--namespace on resource commands", () => {
 describe("namespace channel resources", () => {
   it.each([
     ["whatsapp-number", "whatsappNumber"],
+    ["phone-number", "phoneNumber"],
     ["sms-number", "smsNumber"],
   ])("moves --%s in and out", async (flag, type) => {
     const moved = await run(["assign", nsId, `--${flag}`, "number", "--json"], {

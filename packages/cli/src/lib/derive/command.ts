@@ -10,7 +10,7 @@ import { readStdinUtf8 } from "../stdin";
 import { derivedClient, type DerivedRequest } from "./client";
 import { deriveOverride } from "./curated";
 import { argumentOf, fieldsOf, flagOf, kebab } from "./flags";
-import { renderHuman } from "./render";
+import { contactConnectionRow, renderHuman } from "./render";
 
 const invalidInput = (message: string) =>
   new CliUsageError({ code: "invalid_operation_input", message });
@@ -186,7 +186,13 @@ export const deriveCommand = (operation: PublicOperation, name = kebab(operation
     connect,
     mapOutput: (result) => result ?? null,
     render: (result) =>
-      renderHuman(result, readOnly ? undefined : `Completed ${operation.operationId}.`),
+      renderHuman(
+        result,
+        readOnly ? undefined : `Completed ${operation.operationId}.`,
+        operation.operationId === "accounts.listContactConnections"
+          ? contactConnectionRow
+          : undefined,
+      ),
     preview: {
       data: (request) => ({
         dryRun: true,

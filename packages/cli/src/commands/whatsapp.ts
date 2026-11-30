@@ -1,3 +1,4 @@
+import { BusinessAccount } from "@samva/contracts/whatsapp/group";
 import { WhatsAppBusinessAccountId } from "@samva/core/shared/base";
 import { CursorPage } from "@samva/core/shared/cursor";
 import * as Argument from "effect/cli/Argument";
@@ -44,11 +45,13 @@ const WhatsAppAccountPage = CursorPage(
   Schema.Struct({
     id: Schema.String,
     phoneNumber: Schema.String,
+    phoneNumberDisplay: Schema.optionalKey(Schema.String),
     whatsappBusinessAccountId: Schema.optionalKey(Schema.String),
     namespaceId: Schema.optionalKey(Schema.NullOr(Schema.String)),
     displayName: Schema.String,
     verificationStatus: Schema.String,
     credentialStatus: Schema.String,
+    sendingLock: Schema.toEncoded(BusinessAccount.fields.sendingLock),
     isDefault: Schema.Boolean,
     isActive: Schema.Boolean,
     qualityRating: Schema.String,
@@ -106,12 +109,13 @@ const status = deriveOverride(
         for (const account of result.items) {
           yield* printFields([
             ["Account ID", account.id],
-            ["Phone number", account.phoneNumber],
+            ["Phone number", account.phoneNumberDisplay ?? account.phoneNumber],
             ["Business account ID", account.whatsappBusinessAccountId],
             ["Namespace", account.namespaceId],
             ["Display name", account.displayName],
             ["Verification", account.verificationStatus],
             ["Credentials", account.credentialStatus],
+            ["Sending lock", account.sendingLock?.reason],
             ["Default", account.isDefault ? "yes" : "no"],
             ["Active", account.isActive ? "yes" : "no"],
             ["Messaging tier", account.messagingLimit],

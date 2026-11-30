@@ -22,26 +22,35 @@ const dryRunFlag = Flag.Boolean("dry-run").pipe(
 );
 
 /** The resource kinds a namespace holds on the public surface, one flag each. */
-const RESOURCE_FLAGS = [
-  "domain",
-  "sender",
-  "contact",
-  "template",
-  "whatsappNumber",
-  "smsNumber",
-] as const;
-type ResourceKind = (typeof RESOURCE_FLAGS)[number];
+const resourceFlagNames = {
+  domain: "domain",
+  sender: "sender",
+  contact: "contact",
+  template: "template",
+  whatsappNumber: "whatsapp-number",
+  phoneNumber: "phone-number",
+  smsNumber: "sms-number",
+} as const;
+type ResourceKind = keyof typeof resourceFlagNames;
+const RESOURCE_FLAGS = Object.keys(resourceFlagNames) as ResourceKind[];
 
 const resourceFlags = {
-  domain: optionalString("domain", "Domain id (dom_...)"),
-  sender: optionalString("sender", "Sender id"),
-  contact: optionalString("contact", "Contact id"),
+  domain: optionalString(resourceFlagNames.domain, "Domain id (dom_...)"),
+  sender: optionalString(resourceFlagNames.sender, "Sender id"),
+  contact: optionalString(resourceFlagNames.contact, "Contact id"),
   whatsappNumber: optionalString(
-    "whatsapp-number",
+    resourceFlagNames.whatsappNumber,
     "WhatsApp number id (requires WhatsApp access)",
   ),
-  smsNumber: optionalString("sms-number", "SMS number id (requires SMS access)"),
-  template: optionalString("template", "Template id; its whole project moves with it"),
+  phoneNumber: optionalString(
+    resourceFlagNames.phoneNumber,
+    "Phone number inventory id (phone_...)",
+  ),
+  smsNumber: optionalString(resourceFlagNames.smsNumber, "SMS number id (requires SMS access)"),
+  template: optionalString(
+    resourceFlagNames.template,
+    "Template id; its whole project moves with it",
+  ),
 };
 
 /** Exactly one resource flag, as `{ type, id }`. */
@@ -54,7 +63,7 @@ const chosenResource = (flags: Record<ResourceKind, Option.Option<string>>) => {
   if (only === undefined || rest.length > 0) {
     return new CliUsageError({
       code: "resource_flag_required",
-      message: `Pass exactly one resource: ${RESOURCE_FLAGS.map((type) => `--${type === "whatsappNumber" ? "whatsapp-number" : type === "smsNumber" ? "sms-number" : type} <id>`).join(", ")}.`,
+      message: `Pass exactly one resource: ${RESOURCE_FLAGS.map((type) => `--${resourceFlagNames[type]} <id>`).join(", ")}.`,
     });
   }
   return only;
@@ -322,16 +331,9 @@ const assign = deriveOverride(
     json: jsonFlag,
   },
   {
-    prepare: ({ id, domain, sender, contact, template, whatsappNumber, smsNumber }) =>
+    prepare: ({ id, ...flags }) =>
       Effect.gen(function* () {
-        const resource = chosenResource({
-          domain,
-          sender,
-          contact,
-          template,
-          whatsappNumber,
-          smsNumber,
-        });
+        const resource = chosenResource(flags);
         if (Schema.is(CliUsageError)(resource)) return yield* resource;
         return { id, type: resource.type, resourceId: resource.id };
       }),
@@ -358,7 +360,7 @@ const assign = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Move a domain, sender, contact, template, or channel number into a namespace; pass exactly one resource flag",
+    "Move a domain, sender, contact, template, or phone number into a namespace. Pass exactly one resource flag",
   ),
   Command.withExamples([
     { command: "samva namespaces assign ns_7q2xk9mvt4znw8rh --domain dom_xyz789" },
@@ -378,16 +380,9 @@ const unassign = deriveOverride(
     json: jsonFlag,
   },
   {
-    prepare: ({ id, domain, sender, contact, template, whatsappNumber, smsNumber }) =>
+    prepare: ({ id, ...flags }) =>
       Effect.gen(function* () {
-        const resource = chosenResource({
-          domain,
-          sender,
-          contact,
-          template,
-          whatsappNumber,
-          smsNumber,
-        });
+        const resource = chosenResource(flags);
         if (Schema.is(CliUsageError)(resource)) return yield* resource;
         return { id, type: resource.type, resourceId: resource.id };
       }),
@@ -414,7 +409,7 @@ const unassign = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Return a domain, sender, contact, template, or channel number to organization level; pass exactly one resource flag",
+    "Return a domain, sender, contact, template, or phone number to organization level. Pass exactly one resource flag",
   ),
   Command.withExamples([
     { command: "samva namespaces unassign ns_7q2xk9mvt4znw8rh --domain dom_xyz789" },

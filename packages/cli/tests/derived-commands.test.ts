@@ -211,6 +211,32 @@ describe("derived CLI request contracts", () => {
     },
   );
 
+  it("prints the contact connection name beside its id and retains the summary in JSON", async () => {
+    const contactId = "contact_1234567890123456";
+    const item = {
+      organizationId: "org_1234567890123456",
+      integrationId: "intg_1234567890123456",
+      contactId,
+      contact: { id: contactId, name: "Ada", displayName: "Ada Lovelace" },
+      accountId: "intgacct_1234567890123456",
+      provider: "google",
+      info: {},
+      lastUsedAt: "2026-01-01T00:00:00.000Z",
+      idleExpiresAt: "2026-02-01T00:00:00.000Z",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+    response = () => ({ status: 200, body: { items: [item] } });
+
+    const args = ["accounts", "list-contact-connections"];
+    const human = await invoke(args);
+    expect(human.code, human.stderr).toBe(0);
+    expect(human.stdout).toContain("Ada Lovelace");
+    expect(human.stdout).toContain(contactId);
+    const json = await invoke([...args, "--json"]);
+    expect(json.code, json.stderr).toBe(0);
+    expect(JSON.parse(json.stdout).data).toEqual({ items: [item] });
+  });
+
   it("encodes repeatable choices and streams each page as JSONL", async () => {
     const cursor = Buffer.from(
       JSON.stringify({

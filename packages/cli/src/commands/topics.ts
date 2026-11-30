@@ -66,25 +66,47 @@ const topicFields = (topic: {
     ["Updated", topic.updatedAt],
   ]);
 
+const paginationFlags = {
+  limit: Flag.Int("limit").pipe(Flag.withDescription("Items per page"), Flag.optional),
+  cursor: optionalString("cursor", "Resume from nextCursor"),
+  all: Flag.Boolean("all").pipe(
+    Flag.withDescription("Stream every page; requires --jsonl"),
+    Flag.withDefault(false),
+  ),
+};
+
 const list = deriveOverride(
   "list",
   {
     namespaceId: optionalString("namespace", "Limit to one namespace"),
+    ...paginationFlags,
     json: jsonFlag,
   },
   {
-    mapInput: (input) => ({ namespaceId: Option.getOrUndefined(input.namespaceId) }),
+    mapInput: (input) => ({
+      limit: Option.getOrUndefined(input.limit),
+      cursor: Option.getOrUndefined(input.cursor),
+      namespaceId: Option.getOrUndefined(input.namespaceId),
+    }),
     call: (request) => Topics.list(request),
     failure: "Could not list topics",
+    paginate: {
+      start: (request) => request.cursor,
+      withCursor: (request, cursor) => ({ ...request, cursor }),
+    },
     render: (data) =>
       Effect.gen(function* () {
-        if (data.items.length === 0) return yield* Console.log("No topics found.");
+        if (data.items.length === 0) yield* Console.log("No topics found.");
         for (const topic of data.items) yield* topicFields(topic);
+        if (data.nextCursor !== null) yield* printFields([["Next cursor", data.nextCursor]]);
       }),
   },
 ).pipe(
-  Command.withDescription("List topics, default first (bounded by the organization's topic limit)"),
-  Command.withExamples([{ command: "samva topics list --json" }]),
+  Command.withDescription("List a page of topics, default topics first, then by name and ID"),
+  Command.withExamples([
+    { command: "samva topics list --json" },
+    { command: "samva topics list --all --jsonl" },
+  ]),
 );
 
 const get = deriveOverride(
@@ -246,12 +268,7 @@ const listSubscriptions = deriveOverride(
     id: idArgument,
     channel: channelFlag.pipe(Flag.optional),
     status: statusFlag.pipe(Flag.optional),
-    limit: Flag.Int("limit").pipe(Flag.withDescription("Items per page"), Flag.optional),
-    cursor: optionalString("cursor", "Resume from nextCursor"),
-    all: Flag.Boolean("all").pipe(
-      Flag.withDescription("Stream every page; requires --jsonl"),
-      Flag.withDefault(false),
-    ),
+    ...paginationFlags,
     json: jsonFlag,
   },
   {

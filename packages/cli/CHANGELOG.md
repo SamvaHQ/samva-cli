@@ -1,3 +1,20 @@
+## @samva/cli@0.48.0
+
+### Search and order phone numbers
+
+Use `client.phoneNumbers` or `samva phone-numbers` to search for US phone numbers,
+order one into your organization or namespace, and check its status before using it.
+Both surfaces also list and release held numbers.
+Move a number between namespaces with the `phoneNumber` resource type, or use `--phone-number`
+with `samva namespaces assign` and `samva namespaces unassign`.
+
+### Monthly billing for phone numbers
+
+Phone number search returns Samva’s monthly price. An order requires a payment method
+and starts billing when the number becomes active. Releasing the number removes it
+from recurring usage. Use `organizations.getUsage` or `samva org usage` to see the
+current held-number count.
+
 ## @samva/cli@0.47.1
 
 ### Edit sender names and Reply-To addresses

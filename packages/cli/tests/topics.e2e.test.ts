@@ -3,6 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import { TopicCursor } from "@samva/core/contacts/topics";
+import { TopicId } from "@samva/core/shared/base";
+import { Schema } from "effect";
 
 import { createTestServer } from "./support/http-server";
 import { runCli } from "./support/run-cli";
@@ -26,6 +29,11 @@ const topic = {
   createdAt: "2026-10-25T00:00:00Z",
   updatedAt: "2026-10-25T00:00:00Z",
 };
+const cursor = Schema.encodeSync(TopicCursor)({
+  id: Schema.decodeSync(TopicId)(ID),
+  name: topic.name,
+  isDefault: topic.isDefault,
+});
 let configHome: string;
 beforeEach(async () => {
   configHome = await mkdtemp(join(tmpdir(), "samva-topics-"));
@@ -52,7 +60,15 @@ const startApi = async () => {
       response = req.method === "POST" ? { updated: 1, kept: 0 } : { items: [], nextCursor: null };
     else if (req.method === "DELETE") response = { success: true };
     else if (path === "/v1/topics" || path.startsWith("/v1/topics?"))
-      response = req.method === "GET" ? { items: [topic] } : topic;
+      response =
+        req.method === "GET"
+          ? {
+              items: [topic],
+              nextCursor: new URL(path, "http://localhost").searchParams.has("cursor")
+                ? null
+                : cursor,
+            }
+          : topic;
     res.writeHead(req.method === "POST" && path === "/v1/topics" ? 201 : 200, {
       "content-type": "application/json",
     });
@@ -74,7 +90,7 @@ describe("topics subprocess contract", () => {
     const api = await startApi();
     try {
       const commands = [
-        ["list", "--namespace", "ns_1234567890abcdef"],
+        ["list", "--namespace", "ns_1234567890abcdef", "--limit", "5"],
         ["get", ID],
         ["create", "--name", "Newsletter", "--default", "opt_in"],
         ["update", ID, "--reply-mailbox-id", "none"],
@@ -91,28 +107,66 @@ describe("topics subprocess contract", () => {
           command: `topics.${args[0]}`,
         });
         if (args[0] === "list") {
-          expect(JSON.parse(result.stdout).data.items[0].subscriptions.email).toEqual(
-            topic.subscriptions.email,
-          );
+          expect(JSON.parse(result.stdout).data).toEqual({ items: [topic], nextCursor: cursor });
         } else if (args[0] !== "remove") {
           expect(JSON.parse(result.stdout).data.subscriptions.email).toEqual(
             topic.subscriptions.email,
           );
         }
       }
+      const next = await runCli(["topics", "list", "--cursor", cursor, "--json"], {
+        configHome,
+        env: api.env,
+      });
+      expect(next.code, next.stderr).toBe(0);
+      expect(JSON.parse(next.stdout).data).toEqual({ items: [topic], nextCursor: null });
       expect(api.requests).toEqual([
-        { method: "GET", path: "/v1/topics?namespaceId=ns_1234567890abcdef", body: null },
+        { method: "GET", path: "/v1/topics?limit=5&namespaceId=ns_1234567890abcdef", body: null },
         { method: "GET", path: `/v1/topics/${ID}`, body: null },
         { method: "POST", path: "/v1/topics", body: { name: "Newsletter", default: "opt_in" } },
         { method: "PATCH", path: `/v1/topics/${ID}`, body: { replyMailboxId: null } },
         { method: "POST", path: `/v1/topics/${ID}/default`, body: null },
         { method: "DELETE", path: `/v1/topics/${ID}`, body: null },
+        { method: "GET", path: `/v1/topics?cursor=${cursor}`, body: null },
       ]);
       const human = await runCli(["topics", "get", ID], { configHome, env: api.env });
       expect(human.code).toBe(0);
       expect(human.stdout).toContain("Newsletter");
       expect(human.stdout).toContain("opt_in");
       expect(human.stdout).not.toContain("\u001b[");
+    } finally {
+      await api.close();
+    }
+  });
+
+  it("streams every page while retaining the namespace filter", async () => {
+    const api = await startApi();
+    const namespaceId = "ns_1234567890abcdef";
+    try {
+      const result = await runCli(
+        ["topics", "list", "--namespace", namespaceId, "--all", "--jsonl"],
+        { configHome, env: api.env },
+      );
+      expect(result.code, result.stderr).toBe(0);
+      const rows = result.stdout
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      expect(rows).toEqual(
+        Array.from({ length: 2 }, () => ({
+          schemaVersion: 1,
+          type: "result",
+          command: "topics.list",
+          data: topic,
+        })),
+      );
+      const queries = api.requests.map(
+        ({ path }) => new URL(path, "http://localhost").searchParams,
+      );
+      expect(queries.map((query) => [query.get("namespaceId"), query.get("cursor")])).toEqual([
+        [namespaceId, null],
+        [namespaceId, cursor],
+      ]);
     } finally {
       await api.close();
     }

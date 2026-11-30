@@ -1,4 +1,5 @@
 import { IssuePin } from "@samva/core/contacts/issues";
+import { contactLabel } from "@samva/core/contacts/summary";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -1230,7 +1231,12 @@ const runRecipients = deriveOverride(
         }
         for (const recipient of data.items) {
           yield* printFields([
-            ["Contact", recipient.contactId],
+            [
+              "Contact",
+              recipient.contact === null
+                ? recipient.contactId
+                : `${contactLabel(recipient.contact)} (${recipient.contactId})`,
+            ],
             ["Status", recipient.status],
             ["Message ID", recipient.messageId],
             ["Skipped", recipient.skippedReason],

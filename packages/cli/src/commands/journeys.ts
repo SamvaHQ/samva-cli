@@ -14,6 +14,7 @@ import {
   RecipeTestRequestId,
 } from "@samva/contracts/integrations/recipe-tests";
 import { RecipeReadinessQuery } from "@samva/contracts/integrations/recipes";
+import { contactLabel } from "@samva/core/contacts/summary";
 import { JourneyDefinition } from "@samva/core/journeys/definition";
 import {
   EmailSenderId,
@@ -484,6 +485,7 @@ const printRun = (run: {
   readonly journeyId: string;
   readonly version: number;
   readonly contactId: string;
+  readonly contact: Parameters<typeof contactLabel>[0] | null;
   readonly status: string;
   readonly exitReason: string | null;
   readonly failureReason: string | null;
@@ -497,7 +499,10 @@ const printRun = (run: {
     ["Run ID", run.id],
     ["Journey", run.journeyId],
     ["Version", run.version],
-    ["Contact", run.contactId],
+    [
+      "Contact",
+      run.contact === null ? run.contactId : `${contactLabel(run.contact)} (${run.contactId})`,
+    ],
     ["Status", run.status],
     ["Exit reason", run.exitReason],
     ["Failure", run.failureReason],
@@ -695,6 +700,7 @@ const readiness = deriveOverride(
               ] as const)
             : ([
                 ["WhatsApp account", result.whatsapp?.status ?? "Unavailable"],
+                ["Sending lock", result.whatsapp?.sendingLock?.reason],
                 ["Business number", result.whatsapp?.address],
                 ["Registration", result.whatsapp?.registration?.status ?? "Unavailable"],
               ] as const)),

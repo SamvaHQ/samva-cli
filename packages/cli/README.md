@@ -138,7 +138,8 @@ creating a resource; topic subscription checks use it when resolving an address.
 `samva namespaces assign <namespace-id>` moves exactly one resource into a
 namespace, and `unassign` returns it to organization level. Select it with
 `--domain`, `--sender`, `--contact`, `--template`, or `--whatsapp-number`. Use
-`--sms-number` when SMS is enabled. Both commands support `--dry-run`.
+`--phone-number` for a number in inventory, or `--sms-number` for an SMS routing number.
+Both commands support `--dry-run`.
 
 A scheduled message keeps its namespace when it sends later, including retries and resumes.
 Analytics and conversations remain confined to a namespace key's own namespace.

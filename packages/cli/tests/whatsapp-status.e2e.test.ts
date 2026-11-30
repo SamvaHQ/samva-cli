@@ -15,9 +15,11 @@ const runner = fileURLToPath(new URL("./whatsapp-status-runner.ts", import.meta.
 const account = {
   id: "waba_test",
   phoneNumber: "+14155550123",
+  phoneNumberDisplay: "+1 415 555 0123",
   displayName: "Acme",
   verificationStatus: "verified",
   credentialStatus: "active",
+  sendingLock: { lockedAt: "2026-11-30T09:00:00.000Z", reason: "Account has been locked (131031)" },
   isDefault: true,
   isActive: true,
   qualityRating: "green",
@@ -70,18 +72,25 @@ describe("WhatsApp status", () => {
     body = {
       items: [
         account,
-        { ...account, id: "waba_other", phoneNumber: "+14155550124", isDefault: false },
+        {
+          ...account,
+          id: "waba_other",
+          phoneNumber: "+14155550124",
+          phoneNumberDisplay: undefined,
+          isDefault: false,
+        },
       ],
       nextCursor: null,
     };
     const result = await run(["status"]);
     expect(result.code).toBe(0);
     for (const value of [
-      "+14155550123",
+      "+1 415 555 0123",
       "+14155550124",
       "Acme",
       "verified",
       "active",
+      "Account has been locked (131031)",
       "Default",
       "yes",
       "no",

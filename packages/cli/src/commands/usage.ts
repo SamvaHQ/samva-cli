@@ -39,6 +39,7 @@ export const usageCommand = deriveOverride(
         ["Emails", usage.emailCount],
         ["Messages", usage.totalMessages],
         ["Plan", billing.planName],
+        ["Held phone numbers", billing.heldPhoneNumbers ?? "—"],
         // Autumn reports these over its own billing cycle, not the window
         // above, and answers `null` for a workspace with no metered plan.
         [
