@@ -1,5 +1,10 @@
 import { BusinessAccount } from "@samva/contracts/whatsapp/group";
-import { OrganizationId, WhatsAppBusinessAccountId } from "@samva/core/shared/base";
+import {
+  ContactId,
+  ConversationId,
+  OrganizationId,
+  WhatsAppBusinessAccountId,
+} from "@samva/core/shared/base";
 import { CursorPage } from "@samva/core/shared/cursor";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
@@ -136,7 +141,24 @@ const status = deriveOverride(
 );
 
 const toFlag = Flag.String("to").pipe(
-  Flag.withDescription("Recipient phone number in E.164 format, such as +14155550123"),
+  Flag.withDescription(
+    "Recipient phone number in E.164 format, such as +14155550123; or name a contact with --contact",
+  ),
+  Flag.optional,
+);
+const contactFlag = Flag.String("contact").pipe(
+  Flag.withSchema(ContactId),
+  Flag.withDescription(
+    "Recipient contact id (contact_…) instead of --to; the send runs in the contact's namespace and leaves from that namespace's default number",
+  ),
+  Flag.optional,
+);
+const conversationFlag = Flag.String("conversation").pipe(
+  Flag.withSchema(ConversationId),
+  Flag.withDescription(
+    "Conversation id (conv_…) to record the send in; the send runs in the conversation's namespace and leaves from that namespace's default number",
+  ),
+  Flag.optional,
 );
 const textFlag = Flag.String("text").pipe(
   Flag.withDescription(
@@ -241,12 +263,54 @@ const idempotencyKeyFlag = Flag.String("idempotency-key").pipe(
   Flag.optional,
 );
 
-/** The `POST /v1/messages` payload for one WhatsApp send of any content source. */
-export const whatsappContentPayload = (to: string, content: Readonly<Record<string, unknown>>) => ({
+/** Who a WhatsApp send addresses, and the conversation it joins. */
+export interface WhatsAppSendTarget {
+  readonly to: { readonly phone: string } | { readonly contactId: ContactId };
+  readonly conversationId?: ConversationId | undefined;
+}
+
+/**
+ * The `POST /v1/messages` payload for one WhatsApp send of any content source. A conversation or
+ * contact places the send in its namespace, so the API picks that namespace's default number.
+ */
+export const whatsappContentPayload = (
+  target: WhatsAppSendTarget,
+  content: Readonly<Record<string, unknown>>,
+) => ({
   channel: "whatsapp" as const,
-  to: [{ phone: to }],
+  to: [target.to],
+  ...(target.conversationId === undefined ? {} : { conversationId: target.conversationId }),
   whatsapp: content,
 });
+
+/** The recipient `--to` or `--contact` names; exactly one of them. */
+const whatsappRecipient = (
+  to: string | undefined,
+  contact: ContactId | undefined,
+): Effect.Effect<WhatsAppSendTarget["to"], CliUsageError | SamvaCliError> => {
+  if (to !== undefined && contact !== undefined)
+    return Effect.fail(
+      new CliUsageError({
+        code: "invalid_whatsapp_recipient",
+        message: "Pass either --to or --contact, not both.",
+      }),
+    );
+  if (contact !== undefined) return Effect.succeed({ contactId: contact });
+  if (to === undefined)
+    return Effect.fail(
+      new CliUsageError({
+        code: "invalid_whatsapp_recipient",
+        message: "Name the recipient with --to <E.164 phone> or --contact <contact_…>.",
+      }),
+    );
+  if (!E164.test(to))
+    return Effect.fail(
+      new SamvaCliError({
+        message: "--to must be a phone number in E.164 format, such as +14155550123.",
+      }),
+    );
+  return Effect.succeed({ phone: to });
+};
 
 /** The receipt fields the command reports; the endpoint answers with the full message receipt. */
 const WhatsAppReceipt = Schema.Struct({
@@ -281,6 +345,8 @@ export const whatsappSendError = (error: unknown): SamvaCliError => {
 
 const send = Command.make("send", {
   to: toFlag,
+  contact: contactFlag,
+  conversation: conversationFlag,
   text: textFlag,
   template: templateFlag,
   data: dataFlag,
@@ -305,7 +371,7 @@ const send = Command.make("send", {
   json: jsonFlag,
 }).pipe(
   Command.withDescription(
-    "Send a WhatsApp message with exactly one content source: --text, --media-url, reply buttons (--body with --button), a --flow (with --cta and --body), a --react reaction, or any whatsapp object through --content, all inside the 24-hour customer service window; or an approved --template at any time. Use --data for template variables and --flow-token or --flow-action-data for a template's flow button.",
+    "Send a WhatsApp message to --to or --contact with exactly one content source: --text, --media-url, reply buttons (--body with --button), a --flow (with --cta and --body), a --react reaction, or any whatsapp object through --content, all inside the 24-hour customer service window; or an approved --template at any time. Use --data for template variables and --flow-token or --flow-action-data for a template's flow button.",
   ),
   Command.withExamples([
     {
@@ -345,6 +411,12 @@ const send = Command.make("send", {
       description: "Open a flow whose endpoint answers the first screen",
     },
     {
+      command:
+        'samva whatsapp send --conversation conv_01j8k5p7q9r2s4t6v8wx --contact contact_01j8k5p7q9r2s4t6v8wx --text "Thanks, on it."',
+      description:
+        "Reply in a conversation; it leaves from the default number of the conversation's namespace",
+    },
+    {
       command: "samva whatsapp send --to +14155550123 --react msg_01j8k3m5n7p9q2r4s6tv --emoji 👍",
       description: "React to a message in the same chat",
     },
@@ -356,6 +428,8 @@ const send = Command.make("send", {
   Command.withHandler(
     ({
       to,
+      contact,
+      conversation,
       text,
       template,
       data,
@@ -380,11 +454,10 @@ const send = Command.make("send", {
       json,
     }) =>
       Effect.gen(function* () {
-        if (!E164.test(to)) {
-          return yield* new SamvaCliError({
-            message: "--to must be a phone number in E.164 format, such as +14155550123.",
-          });
-        }
+        const recipient = yield* whatsappRecipient(
+          Option.getOrUndefined(to),
+          Option.getOrUndefined(contact),
+        );
         const whatsapp = yield* resolveWhatsappContent({
           text: Option.getOrUndefined(text),
           template: Option.getOrUndefined(template),
@@ -417,7 +490,10 @@ const send = Command.make("send", {
         // directly with the CLI's credentials.
         const secureRandom = yield* SecureRandom.SecureRandom;
         const receipt = yield* postAuthenticatedJson("/v1/messages", {
-          body: whatsappContentPayload(to, whatsapp),
+          body: whatsappContentPayload(
+            { to: recipient, conversationId: Option.getOrUndefined(conversation) },
+            whatsapp,
+          ),
           headers: { "idempotency-key": key ?? (yield* secureRandom.uuidV4()) },
         }).pipe(Effect.mapError(whatsappSendError));
         const projection = yield* Schema.decodeUnknownEffect(WhatsAppReceipt)(receipt).pipe(

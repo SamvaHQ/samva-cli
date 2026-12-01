@@ -358,7 +358,7 @@ describe("parseWhatsappButton", () => {
 
 describe("whatsappContentPayload", () => {
   it("addresses one WhatsApp identity with the content verbatim", () => {
-    expect(whatsappContentPayload("+14155550123", { text: "Hi" })).toEqual({
+    expect(whatsappContentPayload({ to: { phone: "+14155550123" } }, { text: "Hi" })).toEqual({
       channel: "whatsapp",
       to: [{ phone: "+14155550123" }],
       whatsapp: { text: "Hi" },

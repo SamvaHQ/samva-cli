@@ -1,3 +1,9 @@
+## @samva/cli@0.49.1
+
+### Reply on WhatsApp in a namespace's conversation
+
+`samva whatsapp send` takes `--conversation <conv_…>` to record the send in a conversation, and `--contact <contact_…>` as the recipient instead of `--to`. The send runs in that conversation's or contact's namespace and leaves from that namespace's default number. An organization whose only WhatsApp number sits in a namespace can now reply from the CLI with an organization key: before, `--to` alone failed with "No active default WhatsApp business account configured".
+
 ## @samva/cli@0.49.0
 
 ### International phone number display

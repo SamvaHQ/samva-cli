@@ -312,6 +312,11 @@ An empty organization succeeds with no items; human output points to the dashboa
 `samva whatsapp setup-links create` to connect a number. `samva whatsapp message status <id>` reads a WhatsApp message's
 lifecycle status and waiting reason; `--json` returns `{id, channel, status, waitReason,
 reviewExpectedAt, createdAt, updatedAt}`. An id belonging to another channel exits `1`.
+`samva whatsapp send` addresses one recipient, `--to <E.164>` or `--contact <contact_…>`, and
+`--conversation <conv_…>` records the send in that conversation. A conversation or contact in a
+namespace places the send there, so it leaves from that namespace's default number; without one, an
+organization key sends from the organization-level default and fails with a `ValidationError` when
+the organization's numbers all sit in namespaces.
 
 `samva email receiving update <domain-id>` sets or clears catch-all destinations atomically.
 Use `--endpoint <id>` or `--clear-endpoint` and `--unknown-recipient-mailbox <id>` or
