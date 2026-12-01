@@ -72,7 +72,7 @@ export const submitRegistrationPayload = (businessAccountId: string | undefined)
 
 const REGISTRATION_NEXT: Readonly<Record<string, string>> = {
   ConflictError:
-    "Review the current publication and account again if they changed. Publish the template (`samva templates publish`) if needed, or wait for a review in progress to finish. A disabled template cannot be resubmitted.",
+    "Review the current publication and account again if they changed. Publish the template (`samva templates publish`) if needed, or wait for a review in progress to finish. If Meta is deleting a template, wait for it to free the name before resubmitting.",
   ValidationError:
     "Read Meta's reason in the message, fix the template and publish it again, then resubmit. If no WhatsApp number is connected, connect one in the dashboard first.",
   WhatsAppChannelError: "Meta could not be reached or refused the request. Retry shortly.",
@@ -98,10 +98,14 @@ export const registrationError =
   };
 
 /** The status a registration prints: an approved one a submission has not settled sends nothing. */
-const statusLine = (registration: WireRegistration): string =>
-  registration.status === "approved" && registration.pendingTemplateChannelVariantId !== null
+const statusLine = (registration: WireRegistration): string => {
+  if (registration.targetReleasedAt !== undefined) {
+    return `${registration.status}, historical (name released)`;
+  }
+  return registration.status === "approved" && registration.pendingTemplateChannelVariantId !== null
     ? "approved, sending held until a submission settles (submit again)"
     : registration.status;
+};
 
 /** The labelled lines one registration prints in human mode. */
 export const registrationFields = (

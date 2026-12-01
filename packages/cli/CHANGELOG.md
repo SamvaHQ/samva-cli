@@ -1,3 +1,31 @@
+## @samva/cli@0.49.0
+
+### International phone number display
+
+Phone number inventory, search results, and WhatsApp and SMS mailbox endpoints include an internationally formatted number for display alongside the E.164 value. The CLI shows formatted numbers in WhatsApp status and mailbox endpoint summaries. JSON responses carry both forms.
+
+### Topic lists are paged
+
+**Breaking:** `client.topics.list` and `GET /v1/topics` return one page of topics (20 by default,
+up to 100 with `limit`) with a `nextCursor`, instead of every topic. Pass `nextCursor` back as
+`cursor` with the same `namespaceId` until it is `null`. In the CLI, `samva topics list` shows
+one page; use `samva topics list --all --jsonl` to stream every topic.
+
+Topic limits now apply per namespace: each namespace, and the organization level, can hold up to
+200 topics, within an organization-wide ceiling of 20,000.
+
+### Contact names on runs and connections
+
+Journey runs, campaign recipients, and contact connections include a nullable `contact` summary alongside `contactId`. For a merged contact, the summary identifies the surviving contact. The CLI shows the contact name alongside the ID in journey run, campaign recipient, and contact connection output.
+
+### Release a WhatsApp number to another organization
+
+Use `samva whatsapp release` or the SDK's WhatsApp release operation to let another Samva organization claim a disconnected number. The recipient completes Embedded Signup for the same WhatsApp business account and phone number. The original organization keeps its message and template registration history.
+
+### Track WhatsApp number setup
+
+Subscribe to `whatsapp.number.updated` to learn when Samva verifies a number or setup needs attention. Samva retries setup after signup and after Meta reinstates a suspended business account. A deleted template's historical registration now includes `targetReleasedAt` once its name and language are free to submit again.
+
 ## @samva/cli@0.48.0
 
 ### Search and order phone numbers

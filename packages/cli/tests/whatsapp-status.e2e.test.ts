@@ -67,6 +67,20 @@ const run = (args: string[]) =>
     env: { SAMVA_API_KEY: "samva_sk_test_status", SAMVA_API_URL: origin },
   });
 
+it("requires confirmation and releases a number to the nominated organization", async () => {
+  const accountId = "waba_aaaaaaaaaaaaaaaa";
+  const targetOrganizationId = "org_bbbbbbbbbbbbbbbb";
+  const args = ["release", accountId, "--to-organization", targetOrganizationId];
+  const unconfirmed = await run(args);
+  expect(unconfirmed.code).not.toBe(0);
+  expect(requests).toEqual([]);
+  body = { success: true };
+  const released = await run([...args, "--yes"]);
+  expect(released.code).toBe(0);
+  expect(released.stdout).toContain(targetOrganizationId);
+  expect(requests).toEqual([`POST /v1/whatsapp/business-accounts/${accountId}/release`]);
+});
+
 describe("WhatsApp status", () => {
   it("prints each number's status, default marker, tier, and quality", async () => {
     body = {

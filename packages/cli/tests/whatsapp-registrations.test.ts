@@ -125,6 +125,16 @@ describe("registrationFields", () => {
     expect(fields).toContainEqual(["Reason", "Bad variable"]);
     expect(fields).toContainEqual(["Business account", "1234567890"]);
   });
+
+  it("marks a released registration as historical", () => {
+    const fields = registrationFields(
+      registration({
+        status: "disabled",
+        targetReleasedAt: "2026-11-30T12:00:00.000Z",
+      }),
+    );
+    expect(fields).toContainEqual(["Status", "disabled, historical (name released)"]);
+  });
 });
 
 describe("registrationSummary", () => {

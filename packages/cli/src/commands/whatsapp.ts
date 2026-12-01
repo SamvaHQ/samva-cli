@@ -1,5 +1,5 @@
 import { BusinessAccount } from "@samva/contracts/whatsapp/group";
-import { WhatsAppBusinessAccountId } from "@samva/core/shared/base";
+import { OrganizationId, WhatsAppBusinessAccountId } from "@samva/core/shared/base";
 import { CursorPage } from "@samva/core/shared/cursor";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
@@ -54,6 +54,7 @@ const WhatsAppAccountPage = CursorPage(
     sendingLock: Schema.toEncoded(BusinessAccount.fields.sendingLock),
     isDefault: Schema.Boolean,
     isActive: Schema.Boolean,
+    releasedAt: Schema.optionalKey(Schema.String),
     qualityRating: Schema.String,
     messagingLimit: Schema.NullOr(Schema.String),
     currentLimit: Schema.Finite,
@@ -118,6 +119,7 @@ const status = deriveOverride(
             ["Sending lock", account.sendingLock?.reason],
             ["Default", account.isDefault ? "yes" : "no"],
             ["Active", account.isActive ? "yes" : "no"],
+            ["Released at", account.releasedAt],
             ["Messaging tier", account.messagingLimit],
             ["Messaging limit", account.currentLimit],
             ["Quality", account.qualityRating],
@@ -604,6 +606,41 @@ const setDefault = deriveOverride(
   Command.withDescription("Set the default for the connected number's organization or namespace"),
 );
 
+const release = deriveOverride(
+  "release",
+  {
+    id: Argument.String("account-id").pipe(Argument.withSchema(WhatsAppBusinessAccountId)),
+    targetOrganizationId: Flag.String("to-organization").pipe(
+      Flag.withSchema(OrganizationId),
+      Flag.withDescription("Samva organization ID that may claim the number"),
+    ),
+    yes: yesFlag(),
+    json: jsonFlag,
+  },
+  {
+    mapInput: ({ id, targetOrganizationId }) => ({ accountId: id, targetOrganizationId }),
+    call: (request) => WhatsApp.releaseBusinessAccount(request),
+    failure: "Could not release the WhatsApp number",
+    confirmation: (request) => ({
+      message: `Release ${request.accountId} to ${request.targetOrganizationId}? The old account cannot reconnect after release.`,
+      nonInteractiveMessage: "Confirm the WhatsApp number release with --yes.",
+    }),
+    render: (_result, _input, request) =>
+      printFields([
+        ["Released account", request.accountId],
+        ["Receiving organization", request.targetOrganizationId],
+      ]),
+  },
+).pipe(
+  Command.withDescription("Release a disconnected WhatsApp number to another organization"),
+  Command.withExamples([
+    {
+      command:
+        "samva whatsapp release waba_aaaaaaaaaaaaaaaa --to-organization org_bbbbbbbbbbbbbbbb --yes",
+    },
+  ]),
+);
+
 export const whatsappCommand = Command.make("whatsapp").pipe(
   Command.withDescription(
     "WhatsApp — `send` delivers text, media, reply buttons, reactions, or any whatsapp object inside the 24-hour customer service window, or an approved template at any time; `templates list` shows each template's Meta review status and `templates stats` how each performed; `broadcasts` sends a template to an audience; `flows` creates, publishes, and registers flows; `setup-links` creates links that connect a customer's number into a namespace. `status` shows connected numbers and their verification, quality, and messaging limits; `message status <id>` reads a message's lifecycle status. Business account connection stays in the dashboard.",
@@ -611,6 +648,7 @@ export const whatsappCommand = Command.make("whatsapp").pipe(
   Command.withSubcommands([
     status,
     setDefault,
+    release,
     send,
     templates,
     broadcasts,
