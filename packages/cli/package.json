@@ -1,6 +1,6 @@
 {
   "name": "@samva/cli",
-  "version": "0.49.1",
+  "version": "0.49.2",
   "description": "Samva CLI: send email and WhatsApp messages and manage domains, templates, and mailboxes from your terminal",
   "keywords": [
     "cli",
@@ -64,10 +64,10 @@
     "vitest": "catalog:"
   },
   "optionalDependencies": {
-    "@samva/cli-darwin-arm64": "workspace:0.49.1",
-    "@samva/cli-darwin-x64": "workspace:0.49.1",
-    "@samva/cli-linux-arm64": "workspace:0.49.1",
-    "@samva/cli-linux-x64": "workspace:0.49.1"
+    "@samva/cli-darwin-arm64": "workspace:0.49.2",
+    "@samva/cli-darwin-x64": "workspace:0.49.2",
+    "@samva/cli-linux-arm64": "workspace:0.49.2",
+    "@samva/cli-linux-x64": "workspace:0.49.2"
   },
   "engines": {
     "node": ">=18"

@@ -1,19 +1,19 @@
+import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import { afterEach, describe, expect, it } from "@effect/vitest";
 
 import {
   chromeLauncher,
-  chromeScreenshotArgs,
   findChrome,
   type Launcher,
-  parseMeasuredHeight,
   type ShotRequest,
   snapshotFileName,
   takeSnapshots,
-  withMeasurement,
 } from "../src/commands/templates/snapshot-browser";
 import {
   toolchainFailure,
@@ -21,6 +21,10 @@ import {
   TOOLCHAIN_INSTALL,
 } from "../src/commands/templates/toolchain";
 import { AUTHORING_MINOR } from "../src/lib/authoring-release";
+import { fakeChrome } from "./support/fake-snapshot-chrome";
+
+// Keep the subprocess entry in the test's import graph for affected-test selection.
+void (() => import("./support/snapshot-browser-probe"));
 
 const dirs: string[] = [];
 const scratch = async (): Promise<string> => {
@@ -54,11 +58,19 @@ describe("takeSnapshots", () => {
       launchers: [launcher],
     });
     expect(result).toMatchObject({ ok: true, browser: "Fake" });
-    expect(seen.map((request) => [request.viewport, request.width, request.scheme])).toEqual([
-      ["desktop", 1280, "light"],
-      ["desktop", 1280, "dark"],
-      ["mobile", 390, "light"],
-      ["mobile", 390, "dark"],
+    expect(
+      seen.map(({ viewport, width, scheme, isMobile, deviceScaleFactor }) => [
+        viewport,
+        width,
+        scheme,
+        isMobile,
+        deviceScaleFactor,
+      ]),
+    ).toEqual([
+      ["desktop", 1280, "light", false, 1],
+      ["desktop", 1280, "dark", false, 1],
+      ["mobile", 390, "light", true, 2],
+      ["mobile", 390, "dark", true, 2],
     ]);
     expect(snapshotFileName("welcome", "no-tracking", "mobile", "dark")).toBe(
       "welcome-no-tracking-mobile-dark.png",
@@ -94,56 +106,95 @@ describe("takeSnapshots", () => {
 });
 
 describe("Chrome launcher", () => {
-  it("measures the page, then screenshots at the full height in the requested scheme", async () => {
+  it("sets the layout width and scheme before navigation and captures the full height", async () => {
     const outDir = await scratch();
+    const { executable, commands } = await fakeChrome(outDir);
     const htmlPath = join(outDir, "page.html");
-    await writeFile(htmlPath, "<html><body></body></html>");
-    const calls: string[][] = [];
-    const launcher = chromeLauncher("/bin/chrome", async (_command, args, _until) => {
-      calls.push([...args]);
-      const screenshot = args.find((arg) => arg.startsWith("--screenshot="));
-      if (screenshot !== undefined)
-        await writeFile(screenshot.slice("--screenshot=".length), "png");
-      return {
-        code: 0,
-        stdout: args.includes("--dump-dom") ? '<html data-samva-height="2400">' : "",
-        stderr: "",
-      };
-    });
-    const outFile = join(outDir, "shot.png");
-    const outcome = await launcher.capture([
-      { htmlPath, viewport: "mobile", width: 390, height: 844, scheme: "dark", outFile },
-    ]);
-    expect(outcome).toEqual({ status: "done" });
-    expect(calls[1]).toContain("--window-size=390,2400");
-    expect(calls[1]).toContain("--blink-settings=preferredColorScheme=1");
+    const requests: ShotRequest[] = [
+      {
+        htmlPath,
+        viewport: "mobile",
+        width: 390,
+        height: 844,
+        isMobile: true,
+        deviceScaleFactor: 2,
+        scheme: "dark",
+        outFile: join(outDir, "dark.png"),
+      },
+      {
+        htmlPath,
+        viewport: "desktop",
+        width: 1280,
+        height: 800,
+        isMobile: false,
+        deviceScaleFactor: 1,
+        scheme: "light",
+        outFile: join(outDir, "light.png"),
+      },
+    ];
+    expect(await chromeLauncher(executable).capture(requests)).toEqual({ status: "done" });
+    const calls = (await readFile(commands, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(
+      calls.filter(({ method }) =>
+        [
+          "Emulation.setDeviceMetricsOverride",
+          "Emulation.setTouchEmulationEnabled",
+          "Emulation.setEmulatedMedia",
+          "Page.navigate",
+          "Page.captureScreenshot",
+        ].includes(method),
+      ),
+    ).toEqual(
+      requests.flatMap(({ width, height, scheme, isMobile, deviceScaleFactor }) => [
+        {
+          method: "Emulation.setDeviceMetricsOverride",
+          params: { width, height, deviceScaleFactor, mobile: isMobile },
+        },
+        { method: "Emulation.setTouchEmulationEnabled", params: { enabled: isMobile } },
+        {
+          method: "Emulation.setEmulatedMedia",
+          params: { features: [{ name: "prefers-color-scheme", value: scheme }] },
+        },
+        { method: "Page.navigate", params: { url: expect.stringMatching(/^file:/) } },
+        {
+          method: "Page.captureScreenshot",
+          params: {
+            format: "png",
+            captureBeyondViewport: true,
+            clip: { x: 0, y: 0, width, height: 2401, scale: 1 / deviceScaleFactor },
+          },
+        },
+      ]),
+    );
+    expect(await readFile(join(outDir, "dark.png"), "utf8")).toBe("png");
   });
 
-  it("replaces the image a previous run left, and keeps it when the capture fails", async () => {
+  it("keeps the previous image when Chrome does not return a screenshot", async () => {
     const outDir = await scratch();
-    const htmlPath = join(outDir, "page.html");
-    await writeFile(htmlPath, "<html><body></body></html>");
+    const { executable } = await fakeChrome(outDir, { screenshot: false });
     const outFile = join(outDir, "shot.png");
     await writeFile(outFile, "previous");
-    const request = {
-      htmlPath,
-      viewport: "desktop",
-      width: 1280,
-      height: 800,
-      scheme: "light",
-      outFile,
-    } as const;
-    const chrome = (writes: boolean) =>
-      chromeLauncher("/bin/chrome", async (_command, args) => {
-        const screenshot = args.find((arg) => arg.startsWith("--screenshot="));
-        if (screenshot !== undefined && writes)
-          await writeFile(screenshot.slice("--screenshot=".length), "current");
-        return { code: 0, stdout: '<html data-samva-height="900">', stderr: "" };
-      });
-    expect(await chrome(false).capture([request])).toMatchObject({ status: "unavailable" });
+    expect(
+      await chromeLauncher(executable).capture([
+        {
+          htmlPath: join(outDir, "page.html"),
+          viewport: "desktop",
+          width: 1280,
+          height: 800,
+          isMobile: false,
+          deviceScaleFactor: 1,
+          scheme: "light",
+          outFile,
+        },
+      ]),
+    ).toMatchObject({
+      status: "unavailable",
+      reason: expect.stringContaining("did not return a screenshot"),
+    });
     expect(await readFile(outFile, "utf8")).toBe("previous");
-    expect(await chrome(true).capture([request])).toEqual({ status: "done" });
-    expect(await readFile(outFile, "utf8")).toBe("current");
   });
 
   it("reports itself unavailable without a binary", async () => {
@@ -173,23 +224,36 @@ describe("Chrome launcher", () => {
       ),
     ).toBe("/usr/bin/chromium");
   });
-
-  it("builds light and dark screenshot flags and reads the measured height", () => {
-    const light = chromeScreenshotArgs({
-      profile: "/p",
-      width: 1280,
-      height: 900,
-      scheme: "light",
-      outFile: "/o.png",
-      url: "file:///x.html",
-    });
-    expect(light).toContain("--blink-settings=preferredColorScheme=0");
-    expect(light).toContain("--screenshot=/o.png");
-    expect(parseMeasuredHeight('<html data-samva-height="1234">')).toBe(1234);
-    expect(parseMeasuredHeight("<html>")).toBeUndefined();
-    expect(withMeasurement("<html><body>x</body></html>")).toContain("data-samva-height");
-  });
 });
+
+// The regular CLI suite has no browser prerequisite. Enable this with system Chrome and the
+// e2e workspace's Playwright Chromium installed.
+it.skipIf(process.env["SAMVA_SNAPSHOT_BROWSER_TEST"] !== "1")(
+  "lays out the page at the phone width in both real launchers",
+  async () => {
+    const { stdout, stderr } = await promisify(execFile)(
+      "bun",
+      [
+        "run",
+        "--no-env-file",
+        fileURLToPath(new URL("./support/snapshot-browser-probe.ts", import.meta.url)),
+        await scratch(),
+      ],
+      { cwd: fileURLToPath(new URL("../../../apps/e2e", import.meta.url)), timeout: 55_000 },
+    );
+    const screenshots = [
+      { innerWidth: 390, clientWidth: 390, scrollWidth: 390, dpr: 2, touch: true, dark: false },
+      { innerWidth: 390, clientWidth: 390, scrollWidth: 390, dpr: 2, touch: true, dark: true },
+    ].map((measurements) => ({
+      ...measurements,
+      zoomedWidth: 780,
+      pngWidth: 390,
+      pngHeight: 1800,
+    }));
+    expect(JSON.parse(stdout), stderr).toEqual({ Playwright: screenshots, Chrome: screenshots });
+  },
+  60_000,
+);
 
 describe("toolchainFailure", () => {
   it("names the install command when the project lacks the toolchain", () => {

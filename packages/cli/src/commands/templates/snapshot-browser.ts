@@ -1,7 +1,9 @@
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 
 // The browser-driving half of `samva templates snapshot`. A `Launcher` turns a rendered page into
@@ -9,8 +11,8 @@ import { pathToFileURL } from "node:url";
 // so the unit tests inject one and need no browser.
 
 export const VIEWPORTS = {
-  desktop: { width: 1280, height: 800 },
-  mobile: { width: 390, height: 844 },
+  desktop: { width: 1280, height: 800, isMobile: false, deviceScaleFactor: 1 },
+  mobile: { width: 390, height: 844, isMobile: true, deviceScaleFactor: 2 },
 } as const;
 export const SCHEMES = ["light", "dark"] as const;
 
@@ -23,6 +25,8 @@ export interface ShotRequest {
   readonly viewport: ViewportName;
   readonly width: number;
   readonly height: number;
+  readonly isMobile: boolean;
+  readonly deviceScaleFactor: number;
   readonly scheme: SchemeName;
   readonly outFile: string;
 }
@@ -78,8 +82,7 @@ export const takeSnapshots = async (input: SnapshotInput): Promise<SnapshotResul
     input.schemes.map((scheme): ShotRequest => ({
       htmlPath,
       viewport,
-      width: VIEWPORTS[viewport].width,
-      height: VIEWPORTS[viewport].height,
+      ...VIEWPORTS[viewport],
       scheme,
       outFile: join(
         input.outDir,
@@ -141,127 +144,170 @@ export const findChrome = (
   );
 };
 
-/** Flags for one headless screenshot at an exact window size. */
-export const chromeScreenshotArgs = (input: {
-  readonly profile: string;
-  readonly width: number;
-  readonly height: number;
-  readonly scheme: SchemeName;
-  readonly outFile: string;
-  readonly url: string;
-}): string[] => [
-  "--headless=new",
-  "--disable-gpu",
-  "--hide-scrollbars",
-  "--disable-background-networking",
-  "--disable-component-update",
-  "--no-first-run",
-  "--no-default-browser-check",
-  `--user-data-dir=${input.profile}`,
-  `--window-size=${input.width},${input.height}`,
-  // preferredColorScheme: 0 is light, 1 is dark.
-  `--blink-settings=preferredColorScheme=${input.scheme === "dark" ? 1 : 0}`,
-  `--screenshot=${input.outFile}`,
-  input.url,
-];
-
-/** Flags to dump the DOM of the page after it has recorded its own height. */
-const chromeMeasureArgs = (input: {
-  readonly profile: string;
-  readonly width: number;
-  readonly height: number;
-  readonly scheme: SchemeName;
-  readonly url: string;
-}): string[] => [
-  "--headless=new",
-  "--disable-gpu",
-  "--hide-scrollbars",
-  "--disable-background-networking",
-  "--disable-component-update",
-  "--no-first-run",
-  "--no-default-browser-check",
-  `--user-data-dir=${input.profile}`,
-  `--window-size=${input.width},${input.height}`,
-  `--blink-settings=preferredColorScheme=${input.scheme === "dark" ? 1 : 0}`,
-  "--dump-dom",
-  input.url,
-];
-
-const MEASURE_SCRIPT =
-  "<script>addEventListener('load',()=>{document.documentElement.setAttribute('data-samva-height',String(Math.ceil(Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0))))})</script>";
-
-/** The page with a script that records its scroll height on the root element. */
-export const withMeasurement = (html: string): string =>
-  /<\/body>/i.test(html)
-    ? html.replace(/<\/body>/i, `${MEASURE_SCRIPT}</body>`)
-    : `${html}${MEASURE_SCRIPT}`;
-
-export const parseMeasuredHeight = (dom: string): number | undefined => {
-  const height = /data-samva-height="(\d+)"/.exec(dom)?.[1];
-  return height === undefined ? undefined : Number(height);
-};
-
-/** When a one-shot browser run has produced what it was started for. */
-interface RunUntil {
-  /** A file that exists and is non-empty. */
-  readonly file?: string | undefined;
-  /** Text that has appeared on stdout. */
-  readonly stdoutIncludes?: string | undefined;
+interface DevToolsMessage {
+  readonly id?: number;
+  readonly method?: string;
+  readonly params?: { readonly name?: string; readonly loaderId?: string };
+  readonly error?: { readonly message: string };
+  readonly result?: {
+    readonly targetId?: string;
+    readonly sessionId?: string;
+    readonly loaderId?: string;
+    readonly errorText?: string;
+    readonly cssContentSize?: { readonly height: number };
+    readonly data?: string;
+  };
 }
 
-export type RunProcess = (
-  command: string,
-  args: readonly string[],
-  until: RunUntil,
-) => Promise<{ readonly code: number | null; readonly stdout: string; readonly stderr: string }>;
+async function* devToolsMessages(output: Readable): AsyncGenerator<DevToolsMessage> {
+  let pending = "";
+  output.setEncoding("utf8");
+  for await (const chunk of output) {
+    // Chrome terminates each message with a NUL. One message can span multiple reads.
+    const messages = (pending + String(chunk)).split("\0");
+    pending = messages.pop() ?? "";
+    for (const message of messages) yield JSON.parse(message);
+  }
+}
 
-const RUN_TIMEOUT_MS = 30_000;
-const POLL_MS = 100;
+const CHROME_TIMEOUT_MS = 30_000;
 
-/**
- * Chrome's headless one-shot modes can leave the process running after the screenshot is written
- * or the DOM is dumped, so the run ends when the output is there, not when the process exits.
- */
-const runProcess: RunProcess = async (command, args, until) => {
-  const child = Bun.spawn([command, ...args], { stdout: "pipe", stderr: "pipe" });
-  let stdout = "";
+const captureWithChrome = async (
+  binary: string,
+  profile: string,
+  request: ShotRequest,
+): Promise<{ readonly png: Buffer } | { readonly reason: string }> => {
+  const child = spawn(
+    binary,
+    [
+      "--headless=new",
+      "--disable-gpu",
+      "--hide-scrollbars",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--no-first-run",
+      "--no-default-browser-check",
+      `--user-data-dir=${profile}`,
+      "--remote-debugging-pipe",
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] },
+  );
+  const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
+  let failure: string | undefined;
+  child.on("error", (error) => {
+    failure = error.message;
+  });
   let stderr = "";
-  const drain = async (stream: ReadableStream<Uint8Array>, sink: (text: string) => void) => {
-    for await (const chunk of stream) sink(Buffer.from(chunk).toString());
-  };
-  void drain(child.stdout, (text) => {
-    stdout += text;
+  child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
+    stderr = (stderr + chunk).slice(-2000);
   });
-  void drain(child.stderr, (text) => {
-    stderr += text;
-  });
-  const deadline = Date.now() + RUN_TIMEOUT_MS;
-  const produced = async (): Promise<boolean> =>
-    (until.stdoutIncludes !== undefined && stdout.includes(until.stdoutIncludes)) ||
-    (until.file !== undefined && existsSync(until.file) && (await stat(until.file)).size > 0);
-  const state = { exited: false };
-  void child.exited.then(() => {
-    state.exited = true;
-  });
-  // oxlint-disable no-await-in-loop -- Polling for output the browser is still producing.
-  while (!state.exited && Date.now() < deadline && !(await produced())) {
-    await new Promise((done) => setTimeout(done, POLL_MS));
-  }
-  // oxlint-enable no-await-in-loop
-  if (!state.exited) {
-    // A file appears before its last bytes are flushed.
-    await new Promise((done) => setTimeout(done, POLL_MS * 3));
+  const timeout = setTimeout(() => {
+    failure = `Chrome did not finish within ${CHROME_TIMEOUT_MS / 1000}s`;
     child.kill("SIGKILL");
+  }, CHROME_TIMEOUT_MS);
+
+  // oxlint-disable samva/no-try-catch-or-throw, samva/no-error-constructor -- A browser failure is converted to launcher unavailability at the subprocess boundary.
+  try {
+    const input = child.stdio[3];
+    const output = child.stdio[4];
+    if (!(input instanceof Writable) || !(output instanceof Readable)) {
+      throw new Error("Chrome's DevTools pipe is unavailable");
+    }
+    input.on("error", () => {
+      // The write callback reports command failures. Keep a pipe error from escaping the adapter.
+    });
+    const messages = devToolsMessages(output);
+    let nextId = 0;
+    let sessionId: string | undefined;
+    const loaded = new Set<string>();
+    const receive = async (matches: (message: DevToolsMessage) => boolean) => {
+      while (true) {
+        // oxlint-disable-next-line no-await-in-loop -- Read the ordered DevTools stream until the matching message arrives.
+        const next = await messages.next();
+        if (next.done) throw new Error("Chrome closed its DevTools pipe");
+        const message = next.value;
+        if (
+          message.method === "Page.lifecycleEvent" &&
+          message.params?.name === "load" &&
+          message.params.loaderId !== undefined
+        ) {
+          loaded.add(message.params.loaderId);
+        }
+        if (matches(message)) return message;
+      }
+    };
+    const send = async (method: string, params?: Readonly<Record<string, unknown>>) => {
+      const id = ++nextId;
+      const command = JSON.stringify({ id, method, params, sessionId });
+      await new Promise<void>((resolve, reject) => {
+        input.write(`${command}\0`, (error) => (error ? reject(error) : resolve()));
+      });
+      const response = await receive((message) => message.id === id);
+      if (response.error !== undefined) throw new Error(`${method}: ${response.error.message}`);
+      return response.result;
+    };
+
+    const target = await send("Target.createTarget", { url: "about:blank" });
+    const attached = await send("Target.attachToTarget", {
+      targetId: target?.targetId,
+      flatten: true,
+    });
+    sessionId = attached?.sessionId;
+    if (sessionId === undefined) throw new Error("Chrome did not attach to the snapshot page");
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: request.width,
+      height: request.height,
+      deviceScaleFactor: request.deviceScaleFactor,
+      mobile: request.isMobile,
+    });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: request.isMobile });
+    await send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-color-scheme", value: request.scheme }],
+    });
+    await send("Page.enable");
+    await send("Page.setLifecycleEventsEnabled", { enabled: true });
+    const navigation = await send("Page.navigate", { url: pathToFileURL(request.htmlPath).href });
+    const loaderId = navigation?.loaderId;
+    if (navigation?.errorText !== undefined || loaderId === undefined) {
+      throw new Error(navigation?.errorText ?? "Chrome did not navigate to the snapshot page");
+    }
+    if (!loaded.has(loaderId)) await receive(() => loaded.has(loaderId));
+    await send("Runtime.evaluate", { expression: "document.fonts.ready", awaitPromise: true });
+    const layout = await send("Page.getLayoutMetrics");
+    const contentHeight = layout?.cssContentSize?.height;
+    if (contentHeight === undefined || !Number.isFinite(contentHeight)) {
+      throw new Error("Chrome did not return the snapshot page height");
+    }
+    // Capture below the fold without resizing the viewport and changing its CSS media queries.
+    const shot = await send("Page.captureScreenshot", {
+      format: "png",
+      captureBeyondViewport: true,
+      clip: {
+        x: 0,
+        y: 0,
+        width: request.width,
+        height: Math.max(request.height, Math.ceil(contentHeight)),
+        // Keep the PNG at the preset's CSS width even when the emulated screen has a higher DPR.
+        scale: 1 / request.deviceScaleFactor,
+      },
+    });
+    if (!shot?.data) throw new Error("Chrome did not return a screenshot");
+    return { png: Buffer.from(shot.data, "base64") };
+  } catch (error) {
+    const detail = stderr.trim().split("\n").slice(-3).join(" ");
+    const reason = failure ?? (error instanceof Error ? error.message : String(error));
+    return { reason: detail ? `${reason} (${detail})` : reason };
+  } finally {
+    child.kill();
+    await closed;
+    clearTimeout(timeout);
   }
-  await child.exited;
-  return { code: state.exited ? child.exitCode : null, stdout, stderr };
+  // oxlint-enable samva/no-try-catch-or-throw, samva/no-error-constructor
 };
 
-/** Drives a system Chrome or Chromium with `--headless --screenshot`. */
-export const chromeLauncher = (
-  binary: string | undefined,
-  run: RunProcess = runProcess,
-): Launcher => ({
+/** Drives a system Chrome or Chromium through its private DevTools pipe. */
+export const chromeLauncher = (binary: string | undefined): Launcher => ({
   name: "Chrome",
   capture: async (requests) => {
     if (binary === undefined)
@@ -270,54 +316,15 @@ export const chromeLauncher = (
         reason: "no Chrome or Chromium found in the usual locations and SAMVA_CHROME is not set",
       };
     const profile = await mkdtemp(join(tmpdir(), "samva-chrome-"));
-    // oxlint-disable-next-line samva/no-try-catch-or-throw -- Adapter boundary: the browser profile is removed whether or not a run throws.
+    // oxlint-disable-next-line samva/no-try-catch-or-throw -- Adapter boundary: always release the temporary profile.
     try {
-      // oxlint-disable no-await-in-loop -- Each shot launches its own headless browser in turn.
       for (const request of requests) {
-        const source = await readFile(request.htmlPath, "utf8");
-        const measured = request.htmlPath.replace(
-          /\.html$/,
-          `.${request.viewport}.${request.scheme}.html`,
-        );
-        await writeFile(measured, withMeasurement(source));
-        const measure = await run(
-          binary,
-          chromeMeasureArgs({
-            profile,
-            width: request.width,
-            height: request.height,
-            scheme: request.scheme,
-            url: pathToFileURL(measured).href,
-          }),
-          { stdoutIncludes: "</html>" },
-        );
-        const height = Math.max(
-          request.height,
-          parseMeasuredHeight(measure.stdout) ?? request.height,
-        );
-        // Chrome writes to a fresh path, so an image from a previous run can neither satisfy the
-        // completion check nor be lost when this capture fails.
-        const staged = join(profile, `shot-${request.viewport}-${request.scheme}.png`);
-        const shot = await run(
-          binary,
-          chromeScreenshotArgs({
-            profile,
-            width: request.width,
-            height,
-            scheme: request.scheme,
-            outFile: staged,
-            url: pathToFileURL(request.htmlPath).href,
-          }),
-          { file: staged },
-        );
-        if (!existsSync(staged))
-          return {
-            status: "unavailable",
-            reason: `${binary} did not produce a screenshot (exit ${shot.code ?? "killed"}): ${shot.stderr.trim().split("\n").slice(-3).join(" ")}`,
-          };
-        await copyFile(staged, request.outFile);
+        // oxlint-disable-next-line no-await-in-loop -- Chrome instances share this profile and must run in sequence.
+        const shot = await captureWithChrome(binary, profile, request);
+        if ("reason" in shot) return { status: "unavailable", reason: `${binary}: ${shot.reason}` };
+        // oxlint-disable-next-line no-await-in-loop -- Publish only after Chrome returns the complete PNG.
+        await writeFile(request.outFile, shot.png);
       }
-      // oxlint-enable no-await-in-loop
       return { status: "done" };
     } finally {
       await rm(profile, { recursive: true, force: true });
@@ -358,10 +365,13 @@ if (playwright === undefined) {
         const context = await browser.newContext({
           viewport: { width: request.width, height: request.height },
           colorScheme: request.scheme,
+          isMobile: request.isMobile,
+          hasTouch: request.isMobile,
+          deviceScaleFactor: request.deviceScaleFactor,
         });
         const page = await context.newPage();
         await page.goto(options.urls[request.htmlPath]);
-        await page.screenshot({ path: request.outFile, fullPage: true });
+        await page.screenshot({ path: request.outFile, fullPage: true, scale: "css" });
         await context.close();
       }
       done({ status: "done" });

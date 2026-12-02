@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 
 import { AUTHORING_MINOR } from "../src/lib/authoring-release";
+import { fakeChrome } from "./support/fake-snapshot-chrome";
 
 // Never called: puts the spawned entry in this file's import graph for `vitest --changed`.
 void (() => import("../src/bin.ts"));
@@ -148,26 +149,7 @@ describe("templates snapshot with imported assets", () => {
     const tools = await mkdtemp(join(tmpdir(), "samva-chrome-bin-"));
     roots.push(tools);
     const log = join(tools, "log");
-    // A browser that records whether the image the page names exists on disk when it is opened.
-    const chrome = join(tools, "chrome");
-    await writeFile(
-      chrome,
-      `#!/bin/sh
-out=""; url=""; dump=""
-for a in "$@"; do
-  case "$a" in
-    --screenshot=*) out="\${a#--screenshot=}" ;;
-    --dump-dom) dump=1 ;;
-    file://*) url="\${a#file://}" ;;
-  esac
-done
-if [ -n "$dump" ]; then echo '<html data-samva-height="100"></html>'; exit 0; fi
-src=$(sed -n 's/.*<img src="\\([^"]*\\)".*/\\1/p' "$url" | head -1)
-if [ -f "$src" ]; then echo present >> "${log}"; else echo "missing:$src" >> "${log}"; fi
-printf png > "$out"
-`,
-    );
-    await chmod(chrome, 0o755);
+    const { executable } = await fakeChrome(tools, { assetLog: log });
     const out = join(root, "shots");
 
     const snapped = await run(
@@ -185,10 +167,14 @@ printf png > "$out"
         out,
         "--json",
       ],
-      { SAMVA_CHROME: chrome },
+      { SAMVA_CHROME: executable },
     );
     expect(snapped.code, snapped.stderr).toBe(0);
-    expect(JSON.parse(snapped.stdout).data).toMatchObject({ ok: true, template: "message" });
+    expect(JSON.parse(snapped.stdout).data).toMatchObject({
+      ok: true,
+      browser: "Chrome",
+      template: "message",
+    });
     expect((await readFile(log, "utf8")).trim()).toBe("present");
   });
 

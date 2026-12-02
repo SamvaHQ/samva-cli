@@ -1,3 +1,11 @@
+## @samva/cli-linux-arm64@0.49.2
+
+### Fix mobile layout and color schemes in template snapshots
+
+`samva templates snapshot --viewport mobile` renders the email in a 390px phone viewport so
+responsive templates reflow before capture. The filename's light or dark suffix matches the
+color scheme used for the screenshot.
+
 ## @samva/cli-linux-arm64@0.49.1
 
 ### Reply on WhatsApp in a namespace's conversation
