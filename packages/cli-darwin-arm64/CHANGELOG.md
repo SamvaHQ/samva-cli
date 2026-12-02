@@ -1,3 +1,10 @@
+## @samva/cli-darwin-arm64@0.49.4
+
+### Choose the sending WhatsApp number from the CLI
+
+Pass `--from +14155550124` to `samva whatsapp send` to send from a connected number in its
+namespace. Use `--conversation` or `--contact` with resources in the same namespace.
+
 ## @samva/cli-darwin-arm64@0.49.3
 
 ### Remove link underlines in more email clients

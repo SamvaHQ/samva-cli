@@ -1,6 +1,6 @@
 {
   "name": "@samva/cli-linux-arm64",
-  "version": "0.49.3",
+  "version": "0.49.4",
   "description": "Samva CLI native executable for linux-arm64",
   "keywords": [
     "cli",

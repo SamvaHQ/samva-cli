@@ -5,6 +5,7 @@ import {
   OrganizationId,
   WhatsAppBusinessAccountId,
 } from "@samva/core/shared/base";
+import { PhoneE164 } from "@samva/core/shared/common";
 import { CursorPage } from "@samva/core/shared/cursor";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
@@ -146,17 +147,25 @@ const toFlag = Flag.String("to").pipe(
   ),
   Flag.optional,
 );
+const fromFlag = Flag.String("from").pipe(
+  Flag.withMetavar("+E164"),
+  Flag.withSchema(PhoneE164.annotate({ description: "E.164 phone number, such as +14155550124" })),
+  Flag.withDescription(
+    "Sending business number in E.164 format, such as +14155550124; omit to use the default number",
+  ),
+  Flag.optional,
+);
 const contactFlag = Flag.String("contact").pipe(
   Flag.withSchema(ContactId),
   Flag.withDescription(
-    "Recipient contact id (contact_…) instead of --to; the send runs in the contact's namespace and leaves from that namespace's default number",
+    "Recipient contact id (contact_…) instead of --to; the send runs in the contact's namespace",
   ),
   Flag.optional,
 );
 const conversationFlag = Flag.String("conversation").pipe(
   Flag.withSchema(ConversationId),
   Flag.withDescription(
-    "Conversation id (conv_…) to record the send in; the send runs in the conversation's namespace and leaves from that namespace's default number",
+    "Conversation id (conv_…) to record the send in; the send runs in the conversation's namespace",
   ),
   Flag.optional,
 );
@@ -263,22 +272,21 @@ const idempotencyKeyFlag = Flag.String("idempotency-key").pipe(
   Flag.optional,
 );
 
-/** Who a WhatsApp send addresses, and the conversation it joins. */
+/** The sender, recipient, and conversation for a WhatsApp send. */
 export interface WhatsAppSendTarget {
   readonly to: { readonly phone: string } | { readonly contactId: ContactId };
+  readonly from?: PhoneE164 | undefined;
   readonly conversationId?: ConversationId | undefined;
 }
 
-/**
- * The `POST /v1/messages` payload for one WhatsApp send of any content source. A conversation or
- * contact places the send in its namespace, so the API picks that namespace's default number.
- */
+/** The `POST /v1/messages` payload for any WhatsApp content source. */
 export const whatsappContentPayload = (
   target: WhatsAppSendTarget,
   content: Readonly<Record<string, unknown>>,
 ) => ({
   channel: "whatsapp" as const,
   to: [target.to],
+  ...(target.from === undefined ? {} : { from: target.from }),
   ...(target.conversationId === undefined ? {} : { conversationId: target.conversationId }),
   whatsapp: content,
 });
@@ -345,6 +353,7 @@ export const whatsappSendError = (error: unknown): SamvaCliError => {
 
 const send = Command.make("send", {
   to: toFlag,
+  from: fromFlag,
   contact: contactFlag,
   conversation: conversationFlag,
   text: textFlag,
@@ -375,8 +384,10 @@ const send = Command.make("send", {
   ),
   Command.withExamples([
     {
-      command: 'samva whatsapp send --to +14155550123 --text "Your order shipped."',
-      description: "Reply to a customer who messaged you in the last 24 hours",
+      command:
+        'samva whatsapp send --from +14155550124 --to +14155550123 --text "Your order shipped."',
+      description:
+        "Reply from a connected business number within the 24-hour customer service window",
     },
     {
       command:
@@ -428,6 +439,7 @@ const send = Command.make("send", {
   Command.withHandler(
     ({
       to,
+      from,
       contact,
       conversation,
       text,
@@ -486,12 +498,14 @@ const send = Command.make("send", {
             message: "--idempotency-key must contain between 1 and 255 characters.",
           });
         }
-        // The public SDK describes the email channel only, so WhatsApp posts to the same endpoint
-        // directly with the CLI's credentials.
         const secureRandom = yield* SecureRandom.SecureRandom;
         const receipt = yield* postAuthenticatedJson("/v1/messages", {
           body: whatsappContentPayload(
-            { to: recipient, conversationId: Option.getOrUndefined(conversation) },
+            {
+              to: recipient,
+              from: Option.getOrUndefined(from),
+              conversationId: Option.getOrUndefined(conversation),
+            },
             whatsapp,
           ),
           headers: { "idempotency-key": key ?? (yield* secureRandom.uuidV4()) },

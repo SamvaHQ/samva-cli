@@ -65,6 +65,25 @@ describe("samva whatsapp send at the request boundary", () => {
     });
   });
 
+  it("passes the E.164 sending number to the API for raw WhatsApp content", async () => {
+    const result = await run([
+      "--from",
+      "+14155550124",
+      "--to",
+      "+14155550123",
+      "--content",
+      '{"text":"Hi"}',
+      "--json",
+    ]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(requests[0]!.body).toEqual({
+      channel: "whatsapp",
+      from: "+14155550124",
+      to: [{ phone: "+14155550123" }],
+      whatsapp: { text: "Hi" },
+    });
+  });
+
   it("replies in a conversation to a contact, so the API sends from that namespace's number", async () => {
     const result = await run([
       "--conversation",
@@ -121,6 +140,7 @@ describe("samva whatsapp send at the request boundary", () => {
     [["--text", "Hi"], "Name the recipient"],
     [["--to", "+14155550123", "--contact", contactId, "--text", "Hi"], "not both"],
     [["--to", "4155550123", "--text", "Hi"], "E.164"],
+    [["--from", "123456789012345", "--to", "+14155550123", "--text", "Hi"], "from"],
     [["--contact", "ct_nope", "--text", "Hi"], "contact_"],
     [["--to", "+14155550123", "--conversation", "conversation-1", "--text", "Hi"], "conv_"],
   ])("refuses %j before any request", async (args, message) => {
