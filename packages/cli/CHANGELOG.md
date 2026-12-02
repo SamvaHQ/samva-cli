@@ -1,3 +1,15 @@
+## @samva/cli@0.49.5
+
+### Show JSON payload fields in CLI help
+
+The `--data` description lists the payload's top-level fields. For example,
+`samva templates render-publication` shows `{data, locale, timeZone}`.
+
+### Recover template publishes after a timeout
+
+`samva templates publish` and the TypeScript SDK retry interrupted publish requests with the same
+idempotency key. If the first request succeeded, the retry returns its original publication receipt.
+
 ## @samva/cli@0.49.4
 
 ### Choose the sending WhatsApp number from the CLI

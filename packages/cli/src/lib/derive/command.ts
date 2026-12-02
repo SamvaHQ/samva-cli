@@ -82,6 +82,9 @@ export const deriveCommand = (operation: PublicOperation, name = kebab(operation
   const codecs = operation.payload.get("application/json")?.schemas;
   const payloadCodec =
     codecs === undefined ? undefined : codecs.length === 1 ? codecs[0] : Schema.Union(codecs);
+  const payloadFields =
+    payloadCodec === undefined ? [] : [...fieldsOf(SchemaAST.toEncoded(payloadCodec.ast)).keys()];
+  const payloadShape = payloadFields.length === 0 ? "" : ` ({${payloadFields.join(", ")}})`;
   const pathFields = operation.params === undefined ? undefined : fieldsOf(operation.params.ast);
   const params = Object.fromEntries(
     Array.from(operation.path.matchAll(/:[A-Za-z0-9_]+/g), ([segment]) => {
@@ -115,7 +118,7 @@ export const deriveCommand = (operation: PublicOperation, name = kebab(operation
           data: Flag.String("data").pipe(
             Flag.withMetavar("json|@file|-"),
             Flag.withDescription(
-              "Supply the complete payload inline, from @file, or from stdin (-).",
+              `Supply the complete payload${payloadShape} inline, from @file, or from stdin (-).`,
             ),
             Flag.optional,
           ),

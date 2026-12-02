@@ -133,4 +133,19 @@ describe("help text", () => {
     });
     expect(subcommands.find(({ name }) => name === "list")?.group).toBe("Everyday");
   });
+
+  it("names the JSON payload fields for template publication rendering", async () => {
+    const result = await runCli(["templates", "render-publication", "--help", "--json"], {
+      configHome,
+    });
+    expect(result.code, result.stderr).toBe(0);
+    const flags = JSON.parse(result.stdout).data.flags as ReadonlyArray<{ name: string }>;
+    expect(flags).toContainEqual(
+      expect.objectContaining({
+        name: "data",
+        description:
+          "Supply the complete payload ({data, locale, timeZone}) inline, from @file, or from stdin (-).",
+      }),
+    );
+  });
 });

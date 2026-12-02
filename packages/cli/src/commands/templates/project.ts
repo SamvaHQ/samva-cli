@@ -797,8 +797,7 @@ export const publish = Command.make("publish", {
             }),
         ),
       );
-      // Each entry publishes independently; an exact (template, commit, entry) repeat
-      // returns its existing receipt, so rerunning after a partial failure is safe.
+      // Each entry is a separate SDK call with its own key, reused across retries.
       const results = yield* Effect.forEach(
         targets,
         (template) =>

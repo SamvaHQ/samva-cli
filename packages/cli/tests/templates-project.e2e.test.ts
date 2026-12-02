@@ -111,6 +111,7 @@ let clone = "";
 let head = "";
 /** Entries whose publish the fake API refuses, as a build failure would. */
 let failing = new Set<string>();
+let losePublishResponse = false;
 let localRepository = false;
 let calls: Array<{ readonly route: string; readonly body: Record<string, unknown> }> = [];
 let headers: Array<IncomingMessage["headers"]> = [];
@@ -228,6 +229,10 @@ beforeAll(async () => {
     const published = /^POST \/v1\/templates\/(tmpl_\w+)\/publications$/.exec(route);
     if (published) {
       const entryPath = String(payload["entryPath"]);
+      if (losePublishResponse) {
+        losePublishResponse = false;
+        return response.destroy();
+      }
       if (failing.has(entryPath)) {
         return send(409, {
           _tag: "ConflictError",
@@ -253,6 +258,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   failing = new Set();
+  losePublishResponse = false;
   localRepository = false;
   calls = [];
   headers = [];
@@ -294,6 +300,13 @@ describe("samva templates publish --all", () => {
       unregistered: ["emails/invitation.tsx"],
     });
     const publishes = calls.filter(({ route }) => route.endsWith("/publications"));
+    const keys = calls.flatMap(({ route }, index) =>
+      route.endsWith("/publications") ? [headers[index]?.["idempotency-key"]] : [],
+    );
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).not.toBe(keys[0]);
     expect(publishes.map((call) => call.body)).toStrictEqual([
       {
         projectId: PROJECT_ID,
@@ -308,6 +321,20 @@ describe("samva templates publish --all", () => {
         expectedWorkspaceRevision: "7",
       },
     ]);
+  });
+
+  it("recovers a lost publication response and reports success in JSON", async () => {
+    losePublishResponse = true;
+    const result = await cli(["templates", "publish", "templates/welcome.tsx", "--json"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(data(result.stdout)).toMatchObject({
+      publications: [{ ok: true, entryPath: "templates/welcome.tsx" }],
+    });
+    const keys = calls.flatMap(({ route }, index) =>
+      route.endsWith("/publications") ? [headers[index]?.["idempotency-key"]] : [],
+    );
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys).toEqual([keys[0], keys[0]]);
   });
 
   it("reports each entry and exits non-zero when one entry fails", async () => {
