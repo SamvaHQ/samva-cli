@@ -1,3 +1,11 @@
+## @samva/cli-linux-x64@0.49.3
+
+### Remove link underlines in more email clients
+
+The CLI bundles `@samva/markup` 0.24.1. A link styled `no-underline` now renders as
+`text-decoration: none`, the form every email client honors, so `samva templates render` and
+local previews show the link without an underline.
+
 ## @samva/cli-linux-x64@0.49.2
 
 ### Fix mobile layout and color schemes in template snapshots

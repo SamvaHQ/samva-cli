@@ -1,6 +1,6 @@
 {
   "name": "@samva/cli-darwin-x64",
-  "version": "0.49.2",
+  "version": "0.49.3",
   "description": "Samva CLI native executable for darwin-x64",
   "keywords": [
     "cli",
