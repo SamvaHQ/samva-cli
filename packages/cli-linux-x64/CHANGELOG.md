@@ -1,3 +1,12 @@
+## @samva/cli-linux-x64@0.49.6
+
+### Load a mailbox thread in one request
+
+Use `samva.mailboxes.getThreadReader({ id, threadId })` or
+`samva mailboxes get-thread-reader <mailbox-id> <thread-id> --json` to read thread details,
+message bodies, notes, and actions, including pending approvals. Each collection includes a
+cursor when more entries are available.
+
 ## @samva/cli-linux-x64@0.49.5
 
 ### Show JSON payload fields in CLI help
