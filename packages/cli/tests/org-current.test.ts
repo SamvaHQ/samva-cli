@@ -97,6 +97,7 @@ it("reads the hosted domain for OAuth with the selected organization header", as
     );
     expect(JSON.parse(logs.join("\n"))).toMatchObject({
       activeOrgSlug: "renamed-org",
+      orgSource: "flag",
       organization: { hostedMailDomain: "original.samva.email" },
       credential: { type: "user", id: "user_123", name: "Owner" },
     });

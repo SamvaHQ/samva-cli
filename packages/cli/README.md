@@ -46,9 +46,11 @@ the hosted domain that `org current` prints (a slug alone is not an address). `e
 held message as a JSON line until you press Ctrl+C. See the
 [mailbox CLI guide](https://samva.dev/docs/mailboxes/cli?utm_source=readme&utm_medium=cli) for replies, approvals, and quarantine.
 
-To read a conversation, `samva mailboxes threads mbx_... --json` lists thread ids (`thread_...`) and
-`samva mailboxes list-thread-messages mbx_... thread_... --json` lists that thread's `msg_...` ids,
-the ids `read` and `reply` take; `read` rejects a thread id. A thread you started with a send stays
+Read a conversation with `samva mailboxes read '<Samva Mail thread link>'` or
+`samva mailboxes read mbx_... thread_...`. To read one message, pass its `msg_...` ID in place of the
+thread ID. `read --web` opens the thread. Use `reply --draft` with a link or with mailbox and
+message IDs to save an email reply for review. Use `send --draft` to save a new draft.
+A thread you started with a send stays
 in the `sent` folder when replies arrive, so `threads --folder inbox` omits it: leave `--folder`
 off and add `--unread` to find new replies. `--folder` takes `inbox`, `assigned`, `pending`, `sent`,
 `archived`, `trash`, or `spam`.
@@ -107,7 +109,10 @@ samva org use <slug>
 
 `SAMVA_API_KEY` takes precedence over a stored OAuth credential. An API key is already scoped to
 one organization, so `--org` and `SAMVA_ORG` are rejected when it is set. With OAuth, organization
-selection resolves as `--org`, then `SAMVA_ORG`, then the selected profile's organization.
+selection resolves as `--org`, then `SAMVA_ORG`, then the nearest `.samva/org` folder pin, then
+the selected profile's organization. Mail links select their own organization for that command.
+Use `samva org use <slug> --here` to pin a folder and `samva org use --here --clear` to clear its
+pin. `samva org current` and `samva profile show` show which layer selected the organization.
 
 `samva login` is interactive. In a non-TTY, use `SAMVA_API_KEY` for automation or explicitly choose
 the device flow with `samva login --no-browser`; `--no-input`, `--json`, and `--jsonl` reject login.

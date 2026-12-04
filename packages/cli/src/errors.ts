@@ -34,6 +34,7 @@ export class SamvaCliError extends Schema.TaggedError<SamvaCliError>()("SamvaCli
 export class CliUsageError extends Schema.TaggedError<CliUsageError>()("CliUsageError", {
   message: Schema.String,
   code: Schema.String,
+  next: Schema.optional(Schema.String),
 }) {}
 
 export class CliConfigError extends Schema.TaggedError<CliConfigError>()("CliConfigError", {
@@ -111,7 +112,9 @@ const inputProblemText = (error: unknown): string => {
 
 export const processErrorNext = (error: unknown): string | undefined =>
   apiErrorGuidance(error)?.next ??
-  (Schema.is(CliMessageLifecycleError)(error) ? error.next : undefined) ??
+  (Schema.is(CliUsageError)(error) || Schema.is(CliMessageLifecycleError)(error)
+    ? error.next
+    : undefined) ??
   idListGuidance(inputProblemText(error));
 
 const apiStatuses: Readonly<Record<string, number>> = {

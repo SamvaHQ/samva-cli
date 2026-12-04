@@ -14,6 +14,8 @@ const env = process.env;
 const nonEmpty = (value: string | undefined): string | undefined =>
   value === undefined || value === "" ? undefined : value;
 
+export const PAGER = nonEmpty(env["PAGER"]?.trim());
+
 /** API key for authenticated calls (`samva email send`, `samva org list`, …). */
 export const SAMVA_API_KEY = nonEmpty(env["SAMVA_API_KEY"]);
 

@@ -6,6 +6,7 @@ import { identity } from "effect/Function";
 
 import { CliUsageError } from "../../errors";
 import { yesFlag } from "../confirm";
+import { printRequestPreview } from "../request-preview";
 import { readStdinUtf8 } from "../stdin";
 import { derivedClient, type DerivedRequest } from "./client";
 import { deriveOverride } from "./curated";
@@ -132,9 +133,10 @@ export const deriveCommand = (operation: PublicOperation, name = kebab(operation
 
   interface Request extends DerivedRequest {
     readonly continuation?: string | undefined;
+    readonly wirePayload?: unknown;
   }
   const connect = derivedClient(operation).pipe(
-    Effect.map((call) => ({ continuation, ...request }: Request) => {
+    Effect.map((call) => ({ continuation, wirePayload: _wirePayload, ...request }: Request) => {
       if (continuation === undefined) return call(request);
       const cursorCodec = wireQuery.get("cursor");
       return (
@@ -175,13 +177,14 @@ export const deriveCommand = (operation: PublicOperation, name = kebab(operation
               );
         if (operation.params !== undefined) yield* validate(operation.params, input.params);
         if (operation.query !== undefined) yield* validate(operation.query, query);
-        if (payloadCodec !== undefined) yield* validate(payloadCodec, payload);
+        const wirePayload =
+          payloadCodec === undefined ? undefined : yield* validate(payloadCodec, payload);
         if (operation.headers !== undefined) yield* validate(operation.headers, headers);
 
         const request: Request = {
           ...(operation.params === undefined ? {} : { params: input.params }),
           ...(operation.query === undefined ? {} : { query }),
-          ...(payloadCodec === undefined ? {} : { payload }),
+          ...(payloadCodec === undefined ? {} : { payload, wirePayload }),
           ...(operation.headers === undefined ? {} : { headers }),
         };
         return request;
@@ -197,13 +200,15 @@ export const deriveCommand = (operation: PublicOperation, name = kebab(operation
           : undefined,
       ),
     preview: {
-      data: (request) => ({
+      data: ({ wirePayload, ...request }) => ({
         dryRun: true,
         method: operation.method,
         path: operation.path,
         ...request,
+        payload: wirePayload,
       }),
-      render: () => renderHuman(undefined, `Dry run: ${operation.method} ${operation.path}`),
+      render: (request) =>
+        printRequestPreview(operation.method, operation.path, request.wirePayload),
     },
     ...(destructive
       ? {

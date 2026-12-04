@@ -8,13 +8,13 @@ import * as Option from "effect/Option";
 import { Keyring } from "../config/credential-store";
 import {
   readConfig,
-  resolveExecutionContext,
+  resolveExecutionSelectionForOrg,
   validateProfileName,
   writeConfig,
 } from "../config/store";
 import { CliUsageError } from "../errors";
 import { confirmDestructive, yesFlag } from "../lib/confirm";
-import { printJson, printResult } from "../lib/output";
+import { printFields, printJson, printResult } from "../lib/output";
 import { Json, JsonLines } from "../lib/runtime";
 
 const list = Command.make("list").pipe(
@@ -44,8 +44,11 @@ const show = Command.make("show", { name: Argument.String("name").pipe(Argument.
   Command.withDescription("Show the resolved execution context"),
   Command.withHandler(
     Effect.fnUntraced(function* ({ name }) {
-      const context = yield* resolveExecutionContext;
-      const selected = Option.getOrUndefined(name) ?? context.profile;
+      const context = yield* resolveExecutionSelectionForOrg(
+        undefined,
+        Option.getOrUndefined(name),
+      );
+      const selected = context.profile;
       const config = yield* readConfig;
       const profile = config.profiles[selected];
       if (!profile && selected !== "default") {
@@ -58,10 +61,16 @@ const show = Command.make("show", { name: Argument.String("name").pipe(Argument.
       const output = {
         name: selected,
         ...selectedProfile,
-        apiUrl: selected === context.profile ? context.apiUrl : undefined,
+        apiUrl: context.apiUrl,
+        activeOrgSlug: context.orgSlug,
+        orgSource: context.orgSource,
       };
       if ((yield* Json) || (yield* JsonLines)) return yield* printJson(output);
-      yield* Console.log(`${output.name}${output.orgSlug ? `\t${output.orgSlug}` : ""}`);
+      yield* printFields([
+        ["Profile", output.name],
+        ["Organization", output.activeOrgSlug],
+        ["Organization source", output.orgSource],
+      ]);
     }),
   ),
 );

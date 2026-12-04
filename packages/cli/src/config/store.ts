@@ -7,6 +7,7 @@ import { SAMVA_API_KEY, SAMVA_API_URL, SAMVA_ORG, SAMVA_PROFILE } from "../env";
 import { CliAuthError, CliConfigError, CliUsageError } from "../errors";
 import { ApiUrl, Org, Profile } from "../lib/runtime";
 import { Keyring } from "./credential-store";
+import { readFolderOrg } from "./folder-org";
 import { configDir, configFilePath } from "./paths";
 
 const DEFAULT_API_URL = "https://api.samva.dev";
@@ -57,8 +58,9 @@ export interface SamvaCredentials {
 export interface ExecutionContext {
   readonly profile: string;
   readonly apiUrl: string;
-  /** Org for this invocation: `--org` > `SAMVA_ORG` > the profile's stored org. */
+  /** Org for this invocation, when an OAuth organization was selected. */
   readonly orgSlug?: string | undefined;
+  readonly orgSource?: "link" | "flag" | "env" | "folder" | "profile" | "apiKey" | undefined;
   /** The profile's stored org, ignoring one-shot overrides. */
   readonly profileOrgSlug?: string | undefined;
   readonly apiKey?: string | undefined;
@@ -141,24 +143,44 @@ export const writeConfig = Effect.fn("CliConfig.writeConfig")(function* (config:
 });
 
 /** Resolve flags/profile/API URL/identity without reading or decoding a secret. */
-export const resolveExecutionSelection = Effect.gen(function* () {
+export const configuredApiUrl = Effect.map(
+  ApiUrl,
+  (flag) => Option.getOrUndefined(flag) ?? SAMVA_API_URL ?? DEFAULT_API_URL,
+);
+
+export const selectProfile = Effect.fnUntraced(function* (
+  config: SamvaConfig,
+  profileName?: string,
+) {
   const profileFlag = Option.getOrUndefined(yield* Profile);
-  const apiUrlFlag = Option.getOrUndefined(yield* ApiUrl);
-  const orgFlag = Option.getOrUndefined(yield* Org);
-  const config = yield* readConfig;
-  const profile = profileFlag ?? SAMVA_PROFILE ?? config.activeProfile ?? "default";
+  const profile = profileName ?? profileFlag ?? SAMVA_PROFILE ?? config.activeProfile ?? "default";
   if (profile !== "default" && !Object.hasOwn(config.profiles, profile)) {
     return yield* new CliConfigError({
       code: "unknown_profile",
       message: `Profile ${profile} does not exist. Create it with \`samva profile create ${profile}\`.`,
     });
   }
+  return profile;
+});
+
+const resolveProfileConfig = Effect.gen(function* () {
+  const config = yield* readConfig;
+  const profile = yield* selectProfile(config);
+  return { config, profile };
+});
+
+export const resolveExecutionSelectionForOrg = Effect.fnUntraced(function* (
+  linkOrg?: string,
+  profileName?: string,
+) {
+  const orgFlag = Option.getOrUndefined(yield* Org);
+  const config = yield* readConfig;
+  const profile = yield* selectProfile(config, profileName);
   const stored = config.profiles[profile] ?? { credentialIdentity: "none" as const };
-  const apiUrl = apiUrlFlag ?? SAMVA_API_URL ?? DEFAULT_API_URL;
-  const orgSlug = orgFlag ?? SAMVA_ORG ?? stored.orgSlug;
+  const apiUrl = yield* configuredApiUrl;
   const apiKey = SAMVA_API_KEY;
 
-  if (apiKey && (orgFlag !== undefined || SAMVA_ORG !== undefined)) {
+  if (apiKey && linkOrg === undefined && (orgFlag !== undefined || SAMVA_ORG !== undefined)) {
     return yield* new CliAuthError({
       code: "api_key_org_override",
       message: "--org/SAMVA_ORG cannot override an organization-scoped SAMVA_API_KEY.",
@@ -172,39 +194,52 @@ export const resolveExecutionSelection = Effect.gen(function* () {
       profile,
       apiUrl,
       apiKey,
+      orgSource: "apiKey",
     } satisfies ExecutionSelection;
   }
 
+  const folderOrg =
+    (linkOrg ?? orgFlag ?? SAMVA_ORG) === undefined ? yield* readFolderOrg : undefined;
+  const selectedOrg = (
+    [
+      ["link", linkOrg],
+      ["flag", orgFlag],
+      ["env", SAMVA_ORG],
+      ["folder", folderOrg],
+      ["profile", stored.orgSlug],
+    ] as const
+  ).find(([, slug]) => slug !== undefined);
   return {
     profile,
     apiUrl,
-    orgSlug,
+    orgSlug: selectedOrg?.[1],
+    orgSource: selectedOrg?.[0],
     profileOrgSlug: stored.orgSlug,
     apiKey,
   } satisfies ExecutionSelection;
 });
 
-export const resolveExecutionContext = Effect.gen(function* () {
-  const selection = yield* resolveExecutionSelection;
+export const resolveExecutionSelection = resolveExecutionSelectionForOrg();
+
+export const resolveExecutionContextForOrg = Effect.fnUntraced(function* (linkOrg?: string) {
+  const selection = yield* resolveExecutionSelectionForOrg(linkOrg);
   // API keys deliberately win without touching an OAuth keyring entry. This
   // keeps CI independent from a stale or malformed interactive login.
   if (selection.apiKey) {
     return { ...selection, credentials: undefined } satisfies ExecutionContext;
   }
   const config = yield* readConfig;
-  const stored = config.profiles[selection.profile] ?? { credentialIdentity: "none" as const };
-  const rawCredentials =
-    stored.credentialIdentity === "oauth"
-      ? yield* (yield* Keyring.Service).read(selection.profile)
-      : undefined;
-  const credentials = rawCredentials
-    ? yield* decodeStoredCredentials(selection.profile, rawCredentials)
-    : undefined;
+  const credentials = yield* readProfileCredentials(
+    selection.profile,
+    config.profiles[selection.profile],
+  );
   return {
     ...selection,
     credentials,
   } satisfies ExecutionContext;
 });
+
+export const resolveExecutionContext = resolveExecutionContextForOrg();
 
 /** Decode a keyring payload only after its non-secret profile selection is fixed. */
 export const decodeStoredCredentials = (profile: string, rawCredentials: string) =>
@@ -227,44 +262,49 @@ export const decodeStoredCredentials = (profile: string, rawCredentials: string)
     ),
   );
 
-/** URL-only callers must not decode credentials before they begin recovery. */
-export const resolveApiUrl = Effect.map(resolveExecutionSelection, (selection) => selection.apiUrl);
+const readProfileCredentials = Effect.fnUntraced(function* (
+  profile: string,
+  stored: SamvaProfile | undefined,
+) {
+  if (stored?.credentialIdentity !== "oauth") return undefined;
+  const raw = yield* (yield* Keyring.Service).read(profile);
+  return raw ? yield* decodeStoredCredentials(profile, raw) : undefined;
+});
+
+/** Login and credential recovery are scoped to the profile, independent of folder pins. */
+export const resolveApiUrl = resolveProfileConfig.pipe(Effect.andThen(configuredApiUrl));
 
 export const writeCredentials = Effect.fn("CliConfig.writeCredentials")(function* (
   credentials: SamvaCredentials,
 ) {
-  const context = yield* resolveExecutionSelection;
-  const config = yield* readConfig;
-  // A brand-new profile record carries no org: `context.orgSlug` here may be a
-  // one-shot `--org`/`SAMVA_ORG` override, which must not be persisted. The
-  // active org is set explicitly via `samva org use`.
-  const current = config.profiles[context.profile] ?? { credentialIdentity: "none" as const };
+  const { config, profile } = yield* resolveProfileConfig;
+  const current = config.profiles[profile] ?? { credentialIdentity: "none" as const };
   yield* writeConfig({
     ...config,
     profiles: {
       ...config.profiles,
-      [context.profile]: { ...current, credentialIdentity: "oauth" },
+      [profile]: { ...current, credentialIdentity: "oauth" },
     },
   });
-  yield* (yield* Keyring.Service).write(context.profile, JSON.stringify(credentials));
+  yield* (yield* Keyring.Service).write(profile, JSON.stringify(credentials));
 });
 
-export const readCredentials = Effect.map(
-  resolveExecutionContext,
-  (context) => context.credentials,
-);
+export const readCredentials = Effect.gen(function* () {
+  const { config, profile } = yield* resolveProfileConfig;
+  if (SAMVA_API_KEY) return undefined;
+  return yield* readProfileCredentials(profile, config.profiles[profile]);
+});
 
 export const clearCredentials = Effect.gen(function* () {
-  const context = yield* resolveExecutionSelection;
-  const config = yield* readConfig;
-  const current = config.profiles[context.profile];
+  const { config, profile } = yield* resolveProfileConfig;
+  const current = config.profiles[profile];
   if (!current || current.credentialIdentity === "none") return;
   yield* writeConfig({
     ...config,
     profiles: {
       ...config.profiles,
-      [context.profile]: { ...current, credentialIdentity: "none" },
+      [profile]: { ...current, credentialIdentity: "none" },
     },
   });
-  yield* (yield* Keyring.Service).clear(context.profile);
+  yield* (yield* Keyring.Service).clear(profile);
 });

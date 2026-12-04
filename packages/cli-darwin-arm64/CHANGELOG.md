@@ -1,3 +1,15 @@
+## @samva/cli-darwin-arm64@0.50.0
+
+### Read mail and save reply drafts from the terminal
+
+Pass a Samva Mail thread link to `samva mailboxes read` to read the conversation in its organization.
+Add `--web` to open it in Samva Mail. Use `samva mailboxes reply --draft` or
+`samva mailboxes send --draft` to save a draft and get a link for review.
+
+`samva org use <slug> --here` pins the organization for a folder and its subfolders.
+`samva org current` and `samva profile show` show the source of the active organization.
+Dry runs for API operations and mail drafts now show the request body.
+
 ## @samva/cli-darwin-arm64@0.49.6
 
 ### Load a mailbox thread in one request

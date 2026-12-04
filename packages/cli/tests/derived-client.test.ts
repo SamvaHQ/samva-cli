@@ -7,6 +7,8 @@ import { Keyring } from "../src/config/credential-store";
 import { derivedClient } from "../src/lib/derive/client";
 import { ApiUrl, Org, Profile } from "../src/lib/runtime";
 
+const emptyFileSystem = FileSystem.makeNoop({});
+
 it.effect("interrupts a stalled derived request at the SDK attempt deadline", () =>
   Effect.gen(function* () {
     const started = yield* Deferred.make<void>();
@@ -42,14 +44,16 @@ it.effect("interrupts a stalled derived request at the SDK attempt deadline", ()
     Effect.provideService(
       FileSystem.FileSystem,
       FileSystem.makeNoop({
-        exists: () => Effect.succeed(true),
-        readFileString: () =>
-          Effect.succeed(
-            JSON.stringify({
-              version: 2,
-              profiles: { default: { credentialIdentity: "oauth", orgSlug: "fixture" } },
-            }),
-          ),
+        exists: (path) => Effect.succeed(path.endsWith("/config.json")),
+        readFileString: (path) =>
+          path.endsWith("/config.json")
+            ? Effect.succeed(
+                JSON.stringify({
+                  version: 2,
+                  profiles: { default: { credentialIdentity: "oauth", orgSlug: "fixture" } },
+                }),
+              )
+            : emptyFileSystem.readFileString(path),
       }),
     ),
     Effect.provide(Path.layer),

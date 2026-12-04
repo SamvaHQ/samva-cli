@@ -1,14 +1,19 @@
+import { isMailOrganizationSlug } from "@samva/core/mailboxes/link";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import { identity } from "effect/Function";
+import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as Organizations from "samva/effect/organizations";
 import * as Whoami from "samva/effect/whoami";
 
-import { readConfig, resolveExecutionContext, writeConfig } from "../config/store";
-import { CliAuthError, SamvaCliError, toCliApiError } from "../errors";
+import { writeFolderOrg } from "../config/folder-org";
+import { readConfig, resolveExecutionContext, selectProfile, writeConfig } from "../config/store";
+import { SAMVA_API_KEY } from "../env";
+import { CliAuthError, CliUsageError, SamvaCliError, toCliApiError } from "../errors";
 import { getClientProvider } from "../lib/client";
 import { deriveOverride } from "../lib/derive/curated";
 import { AGENT_AUTH_HINT } from "../lib/examples";
@@ -72,7 +77,17 @@ const list = Command.make("list", { json: jsonFlag }).pipe(
   ),
 );
 
-const use = Command.make("use", { slug: Argument.String("slug") }).pipe(
+const use = Command.make("use", {
+  slug: Argument.String("slug").pipe(Argument.optional),
+  here: Flag.Boolean("here").pipe(
+    Flag.withDescription("Pin the organization in this folder"),
+    Flag.withDefault(false),
+  ),
+  clear: Flag.Boolean("clear").pipe(
+    Flag.withDescription("Remove this folder's organization pin"),
+    Flag.withDefault(false),
+  ),
+}).pipe(
   Command.withDescription(
     "Set the active organization for OAuth sessions (ignored when using SAMVA_API_KEY)",
   ),
@@ -81,22 +96,54 @@ const use = Command.make("use", { slug: Argument.String("slug") }).pipe(
       command: "samva org use my-org-slug",
       description: "Set active org after samva login",
     },
+    { command: "samva org use my-org-slug --here", description: "Pin an org for this folder" },
+    { command: "samva org use --here --clear", description: "Clear this folder's pin" },
   ]),
   Command.withHandler(
-    Effect.fnUntraced(function* ({ slug }) {
-      const config = yield* readConfig;
-      const context = yield* resolveExecutionContext;
-      if (context.apiKey) {
+    Effect.fnUntraced(function* ({ slug: inputSlug, here, clear }) {
+      const slug = Option.getOrUndefined(inputSlug);
+      if (clear) {
+        if (!here || slug !== undefined)
+          return yield* new CliUsageError({
+            code: "invalid_org_clear",
+            message: "Use `samva org use --here --clear` to remove the folder's pin.",
+          });
+        const path = yield* writeFolderOrg(undefined);
+        return yield* printResult(
+          { action: "org.use", source: "folder", path, cleared: true },
+          `Cleared the folder organization pin at ${path}.`,
+        );
+      }
+      if (slug === undefined)
+        return yield* new CliUsageError({
+          code: "missing_org_slug",
+          message: "Provide an organization slug.",
+        });
+      if (SAMVA_API_KEY) {
         return yield* new CliAuthError({
           code: "api_key_org_override",
           message:
             "samva org use is unavailable with SAMVA_API_KEY; API keys are organization-scoped.",
         });
       }
-      const current = config.profiles[context.profile] ?? { credentialIdentity: "none" as const };
+      if (here) {
+        if (!isMailOrganizationSlug(slug))
+          return yield* new CliUsageError({
+            code: "invalid_org_slug",
+            message: "Provide a valid organization slug.",
+          });
+        const path = yield* writeFolderOrg(slug);
+        return yield* printResult(
+          { action: "org.use", source: "folder", slug, path },
+          `Pinned "${slug}" at ${path}.`,
+        );
+      }
+      const config = yield* readConfig;
+      const profile = yield* selectProfile(config);
+      const current = config.profiles[profile] ?? { credentialIdentity: "none" as const };
       yield* writeConfig({
         ...config,
-        profiles: { ...config.profiles, [context.profile]: { ...current, orgSlug: slug } },
+        profiles: { ...config.profiles, [profile]: { ...current, orgSlug: slug } },
       });
       yield* printResult({ action: "org.use", slug }, `Active organization set to "${slug}".`);
     }),
@@ -127,13 +174,15 @@ const current = deriveOverride(
         api: failure.api,
       });
     },
-    render: ({ organization }) =>
+    render: ({ organization }, _input, context) =>
       printFields([
         ["Slug", organization.slug],
         ["Hosted mail domain", organization.hostedMailDomain],
+        ["Organization source", context.orgSource],
       ]),
-    mapOutput: ({ organization, credential }) => ({
+    mapOutput: ({ organization, credential }, _input, context) => ({
       activeOrgSlug: organization.slug,
+      orgSource: context.orgSource,
       organization,
       credential:
         credential.type === "apiKey"
@@ -147,7 +196,8 @@ const current = deriveOverride(
     { command: "samva org current", description: "Show the active org and hosted mail domain" },
     {
       command: "samva org current --json",
-      description: 'JSON: { "activeOrgSlug": "...", "organization": {...}, "credential": {...} }',
+      description:
+        'JSON: { "activeOrgSlug": "...", "orgSource": "...", "organization": {...}, "credential": {...} }',
     },
   ]),
 );

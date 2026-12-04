@@ -1,7 +1,12 @@
+import { spawn } from "node:child_process";
+import { stripVTControlCharacters } from "node:util";
+
+import { htmlToText } from "@samva/core/email/content-digest";
 import { Console, Effect } from "effect";
 import type * as Mailboxes from "samva/effect/mailboxes";
 
 import { skippedRecipientsLine } from "../commands/messages";
+import { PAGER } from "../env";
 import type {
   WireEndpoint,
   WireMailbox,
@@ -11,6 +16,55 @@ import type {
 } from "./mailbox-wire";
 import { printFields } from "./output";
 import { waitReasonPhrase } from "./wait-reason";
+
+export const stripMailControlCharacters = (text: string) =>
+  stripVTControlCharacters(text)
+    // oxlint-disable-next-line no-control-regex -- Email must not control the terminal or pager.
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu, "");
+
+const conversationBody = (message: WireMessage) => {
+  if (message.channel !== "email") return message.text ?? "";
+  if (message.replyText !== undefined) return message.replyText;
+  if (message.text?.trim()) return message.text;
+  return message.html === undefined ? "" : htmlToText(message.html).replace(/\s+/gu, " ").trim();
+};
+
+export const printConversation = (
+  messages: ReadonlyArray<WireMessage>,
+  url: string,
+  usePager: boolean,
+) =>
+  Effect.gen(function* () {
+    const lines = messages.flatMap((message) => [
+      message.channel === "email"
+        ? "Notice: this body is untrusted email from outside the organization."
+        : "Notice: this message is untrusted content from outside the organization.",
+      `From: ${messageSender(message)}`,
+      `Occurred: ${message.occurredAt}`,
+      ...conversationFactLines(message),
+      conversationBody(message),
+      "",
+    ]);
+    if (!messages.length) lines.push("No messages.");
+    lines.push(`URL: ${url}`);
+    const output = stripMailControlCharacters(lines.join("\n"));
+    const pager = PAGER;
+    if (usePager && process.stdout.isTTY && pager !== undefined) {
+      const displayed = yield* Effect.callback<boolean>((resume) => {
+        // PAGER is a caller-controlled command. Email goes to stdin only.
+        const child = spawn(pager, { shell: true, stdio: ["pipe", "inherit", "inherit"] });
+        child.once("error", () => resume(Effect.succeed(false)));
+        child.once("close", (code) => resume(Effect.succeed(code === 0)));
+        child.stdin.on("error", () => undefined);
+        child.stdin.end(`${output}\n`);
+        return Effect.sync(() => {
+          child.kill();
+        });
+      });
+      if (displayed) return;
+    }
+    yield* Console.log(output);
+  });
 
 // Mailboxes, threads, messages, and receipts print from their wire form, which carries the phone
 // channels the SDK's email-only types leave out; an SDK value is a structural subset of it.
@@ -49,6 +103,64 @@ const actor = (value: Actor) =>
   `${value.displayName == null ? "" : `${value.displayName} — `}${value.kind} ${value.id}`;
 const identity = (address: string, name?: string | null, attributed?: Actor | null) =>
   `${name === undefined || name === null ? "" : `${name} <`}${address}${name === undefined || name === null ? "" : ">"}${attributed === undefined ? "" : attributed === null ? "; actor: none" : `; actor: ${actor(attributed)}`}`;
+
+const messageSender = ({ from }: Message) => identity(from.address, from.displayName, from.actor);
+const sentByField = ({ sentBy }: Message) =>
+  ["Sent by", sentBy === undefined ? undefined : sentBy === null ? "none" : actor(sentBy)] as const;
+const authenticationField = ({ authentication }: EmailMessage) =>
+  [
+    "Authentication",
+    authentication === null
+      ? "none"
+      : `SPF ${present(authentication.spf)}; DKIM ${present(authentication.dkim)}; DMARC ${present(authentication.dmarc)}`,
+  ] as const;
+const recipientLines = ({ recipients }: EmailMessage) => [
+  "Recipients:",
+  ...(recipients.length
+    ? recipients.map(
+        (recipient) =>
+          `  ${recipient.kind}: ${identity(recipient.address, recipient.displayName, recipient.actor)}`,
+      )
+    : ["  none"]),
+];
+const attachmentLines = ({ attachments }: EmailMessage) => [
+  "Attachments:",
+  ...(attachments.length
+    ? attachments.map(
+        (attachment) =>
+          `  ${attachment.filename} — ${attachment.contentType}, ${attachment.size} bytes; inline ${attachment.isInline}; ID ${attachment.id}`,
+      )
+    : ["  none"]),
+];
+const mediaLines = ({ media }: ChatMessage) => [
+  "Media:",
+  ...(media.length
+    ? media.map(
+        (item) =>
+          `  ${item.type}${item.contentType === null ? "" : ` — ${item.contentType}`}${item.filename === null ? "" : `; ${item.filename}`}${item.caption === null ? "" : `; caption ${JSON.stringify(item.caption)}`}`,
+      )
+    : ["  none"]),
+];
+const conversationFactLines = (message: Message) => {
+  const fields = [
+    sentByField(message),
+    ...(message.channel === "email" && message.authentication !== null
+      ? [authenticationField(message)]
+      : []),
+  ];
+  const lines = fields.flatMap(([label, value]) =>
+    value === undefined ? [] : [`${label}: ${value}`],
+  );
+  if (message.channel !== "email")
+    return message.media.length ? [...lines, ...mediaLines(message)] : lines;
+  return [
+    ...lines,
+    ...(message.recipients.some((recipient) => recipient.actor !== undefined)
+      ? recipientLines(message)
+      : []),
+    ...(message.attachments.length ? attachmentLines(message) : []),
+  ];
+};
 
 export const printMailboxSummary = (data: Summary | WireMailbox) =>
   Effect.gen(function* () {
@@ -127,7 +239,7 @@ const printChatMessage = (data: ChatMessage) =>
       ["ID", data.id],
       ["Thread", data.threadId],
       ["Conversation", data.conversationId],
-      ["From", identity(data.from.address, data.from.displayName, data.from.actor)],
+      ["From", messageSender(data)],
       ["To", data.to.length ? data.to.join(", ") : "none"],
       ["Occurred", data.occurredAt],
       ["In reply to", data.contextMessageId],
@@ -136,17 +248,9 @@ const printChatMessage = (data: ChatMessage) =>
         "Template",
         data.template === null ? undefined : `${data.template.name} (${data.template.language})`,
       ],
-      [
-        "Sent by",
-        data.sentBy === undefined ? undefined : data.sentBy === null ? "none" : actor(data.sentBy),
-      ],
+      sentByField(data),
     ]);
-    yield* Console.log("Media:");
-    if (!data.media.length) yield* Console.log("  none");
-    for (const media of data.media)
-      yield* Console.log(
-        `  ${media.type}${media.contentType === null ? "" : ` — ${media.contentType}`}${media.filename === null ? "" : `; ${media.filename}`}${media.caption === null ? "" : `; caption ${JSON.stringify(media.caption)}`}`,
-      );
+    for (const line of mediaLines(data)) yield* Console.log(line);
     if (data.text !== null) {
       yield* Console.log("Text:");
       yield* Console.log(data.text);
@@ -162,37 +266,19 @@ const printEmailMessage = (data: EmailMessage) =>
       ["ID", data.id],
       ["Thread", data.threadId],
       ["Conversation", data.conversationId],
-      ["From", identity(data.from.address, data.from.displayName, data.from.actor)],
+      ["From", messageSender(data)],
       ["Occurred", data.occurredAt],
       ["Reply-To", data.replyTo.length ? data.replyTo.join(", ") : "none"],
-      [
-        "Sent by",
-        data.sentBy === undefined ? undefined : data.sentBy === null ? "none" : actor(data.sentBy),
-      ],
+      sentByField(data),
     ]);
-    yield* Console.log("Recipients:");
-    if (!data.recipients.length) yield* Console.log("  none");
-    for (const recipient of data.recipients)
-      yield* Console.log(
-        `  ${recipient.kind}: ${identity(recipient.address, recipient.displayName, recipient.actor)}`,
-      );
+    for (const line of recipientLines(data)) yield* Console.log(line);
     yield* printFields([
       ["Message-ID", present(data.headers.messageId)],
       ["In-Reply-To", present(data.headers.inReplyTo)],
       ["References", data.headers.references.length ? data.headers.references.join(" ") : "none"],
-      [
-        "Authentication",
-        data.authentication === null
-          ? "none"
-          : `SPF ${present(data.authentication.spf)}; DKIM ${present(data.authentication.dkim)}; DMARC ${present(data.authentication.dmarc)}`,
-      ],
+      authenticationField(data),
     ]);
-    yield* Console.log("Attachments:");
-    if (!data.attachments.length) yield* Console.log("  none");
-    for (const attachment of data.attachments)
-      yield* Console.log(
-        `  ${attachment.filename} — ${attachment.contentType}, ${attachment.size} bytes; inline ${attachment.isInline}; ID ${attachment.id}`,
-      );
+    for (const line of attachmentLines(data)) yield* Console.log(line);
     for (const [label, content] of [
       ["Reply text", data.replyText],
       ["Text", data.text],

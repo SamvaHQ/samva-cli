@@ -28,6 +28,7 @@ const WireThreadPage = Schema.toCodecJson(Schema.toEncoded(CursorPage(MailboxThr
 export type WireThread = (typeof WireThreadPage.Type)["items"][number];
 const WireMessage = Schema.toCodecJson(Schema.toEncoded(MailboxMessage));
 export type WireMessage = typeof WireMessage.Type;
+const WireThreadMessagePage = Schema.toCodecJson(Schema.toEncoded(CursorPage(Schema.Unknown)));
 
 const unreadable = (what: string) => () =>
   new SamvaCliError({ message: `The API answered with an unreadable ${what}.` });
@@ -56,6 +57,7 @@ export const decodeMailbox = decoder(WireMailbox, "mailbox");
 export const decodeReceipt = decoder(WireReceipt, "send receipt");
 export const decodeThreadPage = decoder(WireThreadPage, "thread page");
 export const decodeMessage = decoder(WireMessage, "message");
+export const decodeThreadMessagePage = decoder(WireThreadMessagePage, "thread message page");
 
 export const decodeOrganizationThreadPage = decoder(
   Schema.toCodecJson(Schema.toEncoded(CursorPage(OrganizationMailboxThreadSummary))),

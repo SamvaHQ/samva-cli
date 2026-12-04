@@ -247,7 +247,7 @@ const api = Command.make("api", {
         return yield* new CliUsageError({
           code: "api_machine_mode_refused",
           message:
-            "samva api prints the API response as returned, not a CLI result envelope. Drop --json/--jsonl and pipe to jq to filter it.",
+            "samva api already prints the API's JSON. Drop --json or --jsonl and pipe to jq to filter it.",
         });
       }
       if (input.slurp && !input.paginate) {

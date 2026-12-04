@@ -557,6 +557,7 @@ const startApi = (): Promise<{
                 id: "crcpt_1234567890abcdef",
                 runId: run.id,
                 contactId: "contact_1234567890abcdef",
+                contact: null,
                 status: "pending",
                 messageId: null,
                 failureReason: null,
@@ -992,6 +993,7 @@ describe("--json stdout purity", () => {
       expect(current.code, current.stderr).toBe(0);
       expect(parseResult(current.stdout)).toEqual({
         activeOrgSlug: "key-org",
+        orgSource: "apiKey",
         organization: {
           id: "org_3m8p2vqz6ty4bnkd",
           slug: "key-org",

@@ -12,7 +12,7 @@ import {
   NamespaceId,
   TemplateId,
 } from "@samva/core/shared/base";
-import { Cursor } from "@samva/core/shared/cursor";
+import { Cursor, MAX_PAGE_LIMIT } from "@samva/core/shared/cursor";
 import { CHANNEL_VALUES, channelSchema, type Channel } from "@samva/core/shared/enums";
 import { Console, Effect, FileSystem, Option, Predicate, Schema } from "effect";
 import * as Argument from "effect/cli/Argument";
@@ -21,24 +21,35 @@ import * as Flag from "effect/cli/Flag";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Mailboxes from "samva/effect/mailboxes";
 
+import { resolveExecutionContext, type ExecutionContext } from "../config/store";
 import { CliUsageError, SamvaCliError } from "../errors";
-import { getClientProvider } from "../lib/client";
+import {
+  getAuthenticatedJsonForContext,
+  getClientProvider,
+  getClientProviderForContext,
+} from "../lib/client";
 import { yesFlag } from "../lib/confirm";
 import { connectOperation, deriveOverride } from "../lib/derive/curated";
+import {
+  mailExecutionContext,
+  mailReferenceArguments,
+  mailWebUrl,
+  parseMailReference,
+  type MailReference,
+} from "../lib/mail-reference";
 import { mailboxApiError } from "../lib/mailbox-errors";
 import {
   printAction,
   printHeldMessage,
   printMailbox,
   printMailboxSummary,
-  printMessage,
   printReceipt,
   printThread,
 } from "../lib/mailbox-output";
 import {
   decodeMailbox,
-  decodeMessage,
   decodeReceipt,
+  decodeThreadMessagePage,
   decodeThreadPage,
   decodeOrganizationThreadPage,
   decodeNeedsYou,
@@ -46,8 +57,10 @@ import {
   postMailboxJson,
 } from "../lib/mailbox-wire";
 import { jsonFlag, printFields, printJson } from "../lib/output";
+import { previewMailboxDraft, saveMailboxDraft } from "./mailboxes-draft";
 import { mailboxesEventsCommand } from "./mailboxes-events";
 import { mailboxesImportCommand, mailboxesImportStatusCommand } from "./mailboxes-import";
+import { mailboxesReadCommand } from "./mailboxes-read";
 
 const mailboxIdArgument = Argument.String("mailbox-id").pipe(
   Argument.withDescription("Mailbox id (mbx_...), not its slug; `samva mailboxes list` shows it"),
@@ -1311,34 +1324,31 @@ const needsYou = deriveOverride(
   Command.withDescription("List held actions you may approve"),
   Command.withExamples([{ command: "samva mailboxes needs-you --limit 20 --json" }]),
 );
-const read = deriveOverride(
-  "read",
-  {
-    mailbox: mailboxIdArgument,
-    messageId: messageIdArgument,
-    json: jsonFlag,
-  },
-  {
-    mapInput: ({ mailbox, messageId }) => ({ mailbox, messageId }),
-    connect: connectOperation((request: { mailbox: MailboxId; messageId: MessageId }) =>
-      getMailboxJson(
-        "Could not read message",
-        `/v1/mailboxes/${request.mailbox}/messages/${request.messageId}`,
-      ).pipe(
-        Effect.flatMap((raw) =>
-          decodeMessage(raw).pipe(Effect.map((decoded) => ({ raw, decoded }))),
-        ),
-      ),
-    ),
-    mapOutput: ({ raw }) => raw,
-    render: ({ decoded }) => printMessage(decoded),
-  },
-).pipe(
-  Command.withDescription("Read a mailbox message"),
-  Command.withExamples([
-    { command: "samva mailboxes read mbx_1234567890123456 msg_1234567890123456 --json" },
-  ]),
-);
+const draftFlags = {
+  draft: Flag.Boolean("draft").pipe(
+    Flag.withDescription("Save a draft for review in Samva Mail"),
+    Flag.withDefault(false),
+  ),
+  dryRun: Flag.Boolean("dry-run").pipe(
+    Flag.withDescription("Preview the draft request without sending it"),
+    Flag.withDefault(false),
+  ),
+};
+
+const checkDraftFlags = (
+  draft: boolean,
+  dryRun: boolean,
+  idempotencyKey: Option.Option<string>,
+) => {
+  if (dryRun && !draft)
+    return Effect.fail(usage("dry_run_requires_draft", "Use --dry-run with --draft."));
+  if (draft && Option.isSome(idempotencyKey))
+    return Effect.fail(
+      usage("draft_idempotency_key", "--idempotency-key is for sending a message."),
+    );
+  return Effect.void;
+};
+
 const send = Command.make("send", {
   mailbox: mailboxIdArgument,
   channel: channelFlag,
@@ -1351,11 +1361,13 @@ const send = Command.make("send", {
   bcc: Flag.String("bcc").pipe(Flag.atLeast(0)),
   ...bodyFlags,
   ...chatOnlyFlags,
+  ...draftFlags,
   json: jsonFlag,
 }).pipe(
   Command.withDescription(
     "Send a message from a mailbox: email by default, or to one phone number with --channel whatsapp or sms",
   ),
+  Command.withShortDescription("Send a message or save it with --draft"),
   Command.withExamples([
     {
       command:
@@ -1369,6 +1381,10 @@ const send = Command.make("send", {
     {
       command:
         'samva mailboxes send mbx_1234567890123456 --channel sms --to +14155550123 --text "Your order shipped."',
+    },
+    {
+      command:
+        'samva mailboxes send mbx_1234567890123456 --to recipient@example.com --subject Hello --text "Hello" --draft',
     },
   ]),
   Command.withHandler(
@@ -1384,9 +1400,12 @@ const send = Command.make("send", {
       template,
       data,
       idempotencyKey,
+      draft,
+      dryRun,
       json,
     }) =>
       Effect.gen(function* () {
+        yield* checkDraftFlags(draft, dryRun, idempotencyKey);
         const [first, ...rest] = to;
         if (first === undefined)
           return yield* new CliUsageError({
@@ -1400,6 +1419,19 @@ const send = Command.make("send", {
               `A ${channel} message goes to one --to number; --subject, --cc, and --bcc are for email.`,
             );
           const content = yield* chatContent(channel, { text, html, template, data });
+          if (draft) {
+            if (content.text === undefined)
+              return yield* usage("draft_template_unsupported", "A phone draft needs --text.");
+            const payload = { channel, to: first, text: content.text };
+            if (dryRun) return yield* previewMailboxDraft(mailbox, payload, json);
+            return yield* saveMailboxDraft(
+              yield* resolveExecutionContext,
+              yield* mailWebUrl,
+              mailbox,
+              payload,
+              json,
+            );
+          }
           const raw = yield* postMailboxJson(
             "Could not send message",
             `/v1/mailboxes/${mailbox}/messages`,
@@ -1414,16 +1446,26 @@ const send = Command.make("send", {
         if (Option.isNone(subject))
           return yield* usage("mailbox_subject_required", "An email needs --subject.");
         const content = yield* body(text, html);
+        const payload = {
+          to: [first, ...rest],
+          subject: subject.value,
+          ...(cc.length ? { cc } : {}),
+          ...(bcc.length ? { bcc } : {}),
+          ...content,
+        };
+        if (draft) {
+          if (dryRun) return yield* previewMailboxDraft(mailbox, payload, json);
+          return yield* saveMailboxDraft(
+            yield* resolveExecutionContext,
+            yield* mailWebUrl,
+            mailbox,
+            payload,
+            json,
+          );
+        }
         const client = yield* getClientProvider;
         const result = yield* Mailboxes.sendMessage(
-          {
-            id: mailbox,
-            to: [first, ...rest],
-            subject: subject.value,
-            ...(cc.length ? { cc } : {}),
-            ...(bcc.length ? { bcc } : {}),
-            ...content,
-          },
+          { id: mailbox, ...payload },
           { idempotencyKey: Option.getOrUndefined(idempotencyKey) },
         ).pipe(
           client.provide,
@@ -1435,8 +1477,9 @@ const send = Command.make("send", {
   ),
 );
 /** The channel of the message a reply answers; the thread it joins is on the same one. */
-const messageChannel = (mailbox: MailboxId, messageId: MessageId) =>
-  getMailboxJson("Could not read message", `/v1/mailboxes/${mailbox}/messages/${messageId}`).pipe(
+const messageChannel = (context: ExecutionContext, mailbox: MailboxId, messageId: MessageId) =>
+  getAuthenticatedJsonForContext(context, `/v1/mailboxes/${mailbox}/messages/${messageId}`).pipe(
+    Effect.mapError((error) => mailboxApiError("Could not read message", error)),
     Effect.flatMap((raw) =>
       Schema.decodeUnknownEffect(Schema.Struct({ channel: channelSchema }))(raw).pipe(
         Effect.mapBoth({
@@ -1447,17 +1490,67 @@ const messageChannel = (mailbox: MailboxId, messageId: MessageId) =>
       ),
     ),
   );
+const ReplyTarget = Schema.Struct({
+  id: MessageId,
+  direction: Schema.Literals(["inbound", "outbound"]),
+  channel: channelSchema,
+});
+const readReplyTarget = Schema.decodeUnknownEffect(ReplyTarget);
+const MAX_LINK_LOOKUP_PAGES = 3;
+const latestInboundReplyTarget = Effect.fnUntraced(function* (
+  context: ExecutionContext,
+  reference: Extract<MailReference, { threadId: string }>,
+) {
+  const path = `/v1/mailboxes/${reference.mailboxId}/threads/${reference.threadId}/messages`;
+  let latest: typeof ReplyTarget.Type | undefined;
+  let cursor: string | null = null;
+  for (let pageIndex = 0; pageIndex < MAX_LINK_LOOKUP_PAGES; pageIndex++) {
+    const query = new URLSearchParams({ limit: String(MAX_PAGE_LIMIT) });
+    if (cursor !== null) query.set("cursor", cursor);
+    const raw = yield* getAuthenticatedJsonForContext(context, `${path}?${query}`).pipe(
+      Effect.mapError((error) => mailboxApiError("Could not read thread messages", error)),
+    );
+    const page = yield* decodeThreadMessagePage(raw);
+    for (let index = page.items.length - 1; index >= 0; index--) {
+      const item = yield* readReplyTarget(page.items[index]).pipe(
+        Effect.mapError(
+          () => new SamvaCliError({ message: "The API answered with an unreadable message." }),
+        ),
+      );
+      if (item.direction === "inbound") {
+        latest = item;
+        break;
+      }
+    }
+    cursor = page.nextCursor;
+    if (cursor === null) break;
+  }
+  if (cursor !== null)
+    return yield* new CliUsageError({
+      code: "thread_link_lookup_limit",
+      message:
+        "This Mail thread is too long to choose a message from its link. Supply id (mailbox ID) and messageId explicitly.",
+      next: "Use `samva mailboxes reply <mailbox-id> <message-id>`.",
+    });
+  if (latest !== undefined) return latest;
+  return yield* usage(
+    "thread_has_no_inbound_message",
+    "This thread has no inbound message to reply to.",
+  );
+});
+
 const reply = Command.make("reply", {
-  mailbox: mailboxIdArgument,
-  messageId: messageIdArgument,
+  ...mailReferenceArguments,
   ...bodyFlags,
   ...chatOnlyFlags,
+  ...draftFlags,
   all: Flag.Boolean("all").pipe(Flag.withDefault(false)),
   json: jsonFlag,
 }).pipe(
   Command.withDescription(
-    "Reply to a message; --all includes the other recipients. A WhatsApp or SMS message is answered on its thread, with --text or a WhatsApp --template",
+    "Reply to a message or the latest inbound message in a thread. Use --all for reply-all or --draft to save it in Samva Mail.",
   ),
+  Command.withShortDescription("Reply to a message or save an email reply with --draft"),
   Command.withExamples([
     {
       command:
@@ -1468,10 +1561,72 @@ const reply = Command.make("reply", {
         "samva mailboxes reply mbx_1234567890123456 msg_1234567890123456 --template tmpl_1234567890123456",
       description: "Answer a WhatsApp thread whose 24-hour service window has closed",
     },
+    {
+      command:
+        "samva mailboxes reply 'https://samva.dev/mail/my-org/mbx_1234567890123456?thread=thread_1234567890123456' --text 'Thanks' --draft",
+    },
   ]),
   Command.withHandler(
-    ({ messageId, mailbox, text, html, template, data, idempotencyKey, all, json }) =>
+    ({
+      linkOrMailbox,
+      resourceId,
+      text,
+      html,
+      template,
+      data,
+      idempotencyKey,
+      all,
+      draft,
+      dryRun,
+      json,
+    }) =>
       Effect.gen(function* () {
+        yield* checkDraftFlags(draft, dryRun, idempotencyKey);
+        const webUrl = yield* mailWebUrl;
+        const reference = yield* parseMailReference(
+          linkOrMailbox,
+          Option.getOrUndefined(resourceId),
+          webUrl,
+        );
+        const mailbox = reference.mailboxId;
+        if (draft && (Option.isSome(template) || Option.isSome(data)))
+          return yield* usage(
+            "draft_template_unsupported",
+            "Use --text or --html for an email reply draft.",
+          );
+        const draftPayload = draft ? { ...(yield* body(text, html)), replyAll: all } : undefined;
+        if (dryRun && draftPayload !== undefined) {
+          const target = reference.messageId;
+          return yield* previewMailboxDraft(
+            mailbox,
+            { ...draftPayload, inReplyToMessageId: target },
+            json,
+            target === undefined
+              ? `Reply to the latest inbound message in ${reference.threadId}. The API sets the recipients and subject after the CLI resolves that message.`
+              : `Reply to ${target}. The API resolves the recipients and subject.`,
+          );
+        }
+
+        const context = yield* mailExecutionContext(reference);
+        const replyTarget =
+          reference.threadId === undefined
+            ? { id: reference.messageId, channel: undefined }
+            : yield* latestInboundReplyTarget(context, reference);
+        const messageId = replyTarget.id;
+        if (draftPayload !== undefined) {
+          if (replyTarget.channel !== undefined && replyTarget.channel !== "email")
+            return yield* usage("reply_draft_requires_email", "--draft saves an email reply.");
+          return yield* saveMailboxDraft(
+            context,
+            webUrl,
+            mailbox,
+            {
+              ...draftPayload,
+              inReplyToMessageId: messageId,
+            },
+            json,
+          );
+        }
         // A template or JSON flag names WhatsApp, html or --all names email; a bare --text could be
         // either, so the message says which channel its thread is on.
         const channel: Channel =
@@ -1479,7 +1634,7 @@ const reply = Command.make("reply", {
             ? "whatsapp"
             : Option.isSome(html) || all || Option.isNone(text)
               ? "email"
-              : yield* messageChannel(mailbox, messageId);
+              : (replyTarget.channel ?? (yield* messageChannel(context, mailbox, messageId)));
         if (channel !== "email") {
           if (all)
             return yield* usage(
@@ -1487,17 +1642,17 @@ const reply = Command.make("reply", {
               "--all is for email; a chat reply has one recipient.",
             );
           const content = yield* chatContent(channel, { text, html, template, data });
-          const raw = yield* postMailboxJson(
-            "Could not reply",
+          const headers = keyHeader(idempotencyKey);
+          const raw = yield* getAuthenticatedJsonForContext(
+            context,
             `/v1/mailboxes/${mailbox}/messages/${messageId}/reply`,
-            { channel, ...content },
-            keyHeader(idempotencyKey),
-          );
+            { body: { channel, ...content }, ...(headers === undefined ? {} : { headers }) },
+          ).pipe(Effect.mapError((error) => mailboxApiError("Could not reply", error)));
           if (json) return yield* printJson(raw);
           return yield* printReceipt(yield* decodeReceipt(raw));
         }
         const payload = yield* body(text, html);
-        const client = yield* getClientProvider;
+        const client = yield* getClientProviderForContext(context);
         const result = yield* (all ? Mailboxes.replyAll : Mailboxes.reply)(
           {
             id: mailbox,
@@ -1652,7 +1807,7 @@ export const mailboxesCommand = Command.make("mailboxes").pipe(
         send,
         reply,
         threads.pipe(Command.withSubcommands([deleteThread])),
-        read,
+        mailboxesReadCommand,
         allThreads,
         needsYou,
         threadUpdate,

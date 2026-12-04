@@ -27,7 +27,8 @@ const digest = (doc: unknown) =>
     )
     .digest("hex");
 
-// The base native binary supplied each released command's full --help --json envelope.
+// Each digest pins a released command's full --help --json envelope, rendered against the root
+// command as `runCli` does so flag occurrence bounds reach `required` and `repeatable`.
 describe("released command help", () => {
   it.effect.each(Object.entries(baseline))("%s retains its structured help", ([path, expected]) =>
     Effect.gen(function* () {
@@ -38,7 +39,7 @@ describe("released command help", () => {
           CliOutput.layer({
             ...CliOutput.defaultFormatter(),
             formatHelpDoc: (doc) => {
-              actual.push(resultEnvelope(commandNameFromArgv(args), helpDocJson(doc)));
+              actual.push(resultEnvelope(commandNameFromArgv(args), helpDocJson(doc, cli)));
               return "";
             },
           }),

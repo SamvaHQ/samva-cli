@@ -19,12 +19,12 @@ parameters into positionals and scalar inputs into flags. Repeat an array flag o
 For a nested payload, pass the complete JSON with `--data '<json>'`, `--data @payload.json`, or
 `--data -` for piped stdin. Supply the body through either `--data` or individual payload flags.
 Unknown fields fail before any request. Use `--all --jsonl` for every page, `--dry-run` to preview
-mutations without credentials, and `--yes` to confirm destructive actions in automation.
+the request and body without credentials, and `--yes` to confirm destructive actions in automation.
 
 `samva api <path>` calls any public endpoint directly with the CLI's
-credentials (`SAMVA_API_KEY`, or the signed-in profile and its organization) and prints the API
-response as returned, not the `{schemaVersion,...}` envelope, so `--json` and `--jsonl` are refused
-(exit `2`). The path is relative to the API URL (`email/domains` and `/v1/email/domains` are the same
+credentials (`SAMVA_API_KEY`, or the signed-in profile and its organization) and already prints
+the API's JSON. Drop `--json` and `--jsonl` (exit `2`). The path is relative to the API URL
+(`email/domains` and `/v1/email/domains` are the same
 request); a full URL is refused so credentials reach only the selected API URL, and redirects are not
 followed. The method is `GET`, or `POST` once a field or `--input` is given. `-f` adds a string field,
 `-F` a typed one (`true`, `false`, `null`, integers, `@file`, `@-`), `a[b]=v` nests, `a[]=v` appends;
@@ -228,9 +228,10 @@ Keep Samva brand resolution in the CLI and pass `samvaBrandPlugin` to the projec
 toolchain, so standalone `@samva/vite` stays independent of Samva authentication and storage.
 Standalone callers supply their own resolver. The README owns resolution order and configuration.
 
-`samva mailboxes` reads and sends as a mailbox. Commands scoped to one mailbox take its ID
-as the first argument and the message, action, or endpoint ID second,
-as in `read <mailbox-id> <message-id>` and `endpoints update <mailbox-id> <endpoint-id>`; `events`
+`samva mailboxes` reads and sends as a mailbox. Commands that take IDs put the mailbox ID first,
+as in `endpoints update <mailbox-id> <endpoint-id>`. `read` and `reply` also accept Samva Mail
+thread links. The link selects its organization for that command, and an API key can only follow a
+link for its own organization. `events`
 takes any number of mailbox IDs, or none for every mailbox the credential reads. `needs-you` and
 `all-threads` span accessible mailboxes without a positional mailbox ID. `list` pages with
 `--limit`, `--cursor`, `--after`,
@@ -244,8 +245,16 @@ sender names, and its default are `endpoints add|update|remove`. `pause <id>`
 stops sending and receiving, and `resume <id>` resumes without backfilling mail received while
 paused. These mutations support `--dry-run`. `remove <id>` deletes a mailbox (`--yes` outside a terminal, `--dry-run` to
 preview), `threads` searches and returns thread ids (`thread_...`), `list-thread-messages <mailbox-id>
-<thread-id>` returns that thread's `msg_...` ids, which `read` and `reply` take (`read` rejects a
-thread id), `read` prints a message (human output marks the body as untrusted email), and `send` and `reply` take `--idempotency-key` so a retry cannot send twice.
+<thread-id>` returns that thread's `msg_...` IDs. `read <link>` or `read <mailbox-id> <thread-id>`
+prints a conversation with untrusted bodies marked. `read <mailbox-id> <message-id>` prints one
+message. `--json --all` follows every thread page in one result. Both modes return the Mail URL,
+and `--web` opens it unless `--no-input` is set.
+
+`send --draft` and `reply --draft` save drafts and return their IDs and URLs. A reply from a thread
+link answers the latest incoming message. If the thread is too long for link lookup, pass the
+mailbox ID and message ID directly. For email reply drafts the API fills in recipients and subject,
+and `--all` includes the other recipients. Use `--dry-run` to preview a draft request.
+`send` and `reply` take `--idempotency-key` for immediate sends.
 `create`, `endpoints add`, and `send` take `--channel email|whatsapp|sms` (default `email`); on a
 phone channel the address is a connected number in E.164 form, and `send` takes one `--to` number
 with `--text` or, on WhatsApp, an approved `--template <templateId>` with `--data`. `reply` answers a

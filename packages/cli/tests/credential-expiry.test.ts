@@ -1,6 +1,7 @@
 /** Credential recovery must retain profile identity without depending on the host keyring. */
 import * as BunServices from "@effect/platform-bun/BunServices";
 import { describe, expect, it } from "@effect/vitest";
+import { PlatformError } from "effect";
 import * as Command from "effect/cli/Command";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -64,6 +65,7 @@ describe("stored credential decoding", () => {
     },
   ) => {
     let config = initialConfig;
+    const folderReads: Array<string> = [];
     const provide = <A, E, R>(program: Effect.Effect<A, E, R>) =>
       program.pipe(
         Effect.provideService(Profile, Option.none()),
@@ -74,8 +76,19 @@ describe("stored credential decoding", () => {
         Effect.provideService(
           FileSystem.FileSystem,
           FileSystem.makeNoop({
-            exists: () => Effect.succeed(true),
-            readFileString: () => Effect.succeed(JSON.stringify(config)),
+            exists: (path) => Effect.succeed(path.endsWith("/config.json")),
+            readFileString: (path) => {
+              if (path.endsWith("/config.json")) return Effect.succeed(JSON.stringify(config));
+              folderReads.push(path);
+              return Effect.fail(
+                PlatformError.systemError({
+                  _tag: "NotFound",
+                  module: "FileSystem",
+                  method: "readFileString",
+                  pathOrDescriptor: path,
+                }),
+              );
+            },
             makeDirectory: () => Effect.void,
             writeFileString: (_path, content) =>
               Effect.sync(() => {
@@ -85,7 +98,7 @@ describe("stored credential decoding", () => {
         ),
         Effect.provide(Path.layer),
       );
-    return { provide, config: () => config };
+    return { provide, config: () => config, folderReads };
   };
 
   const unexpectedKeyring: Keyring.Interface = {
@@ -112,6 +125,7 @@ describe("stored credential decoding", () => {
     Effect.gen(function* () {
       const fixture = setup("oauth", unexpectedKeyring);
       expect(yield* fixture.provide(resolveApiUrl)).toBe("https://api.samva.dev");
+      expect(fixture.folderReads).toEqual([]);
     }),
   );
 
@@ -132,6 +146,7 @@ describe("stored credential decoding", () => {
           }),
       });
       expect(yield* fixture.provide(Effect.flip(writeCredentials(credentials())))).toBe(failure);
+      expect(fixture.folderReads).toEqual([]);
     }),
   );
 
@@ -203,6 +218,7 @@ describe("stored credential decoding", () => {
           }),
       });
       expect(yield* fixture.provide(Effect.flip(clearCredentials))).toBe(failure);
+      expect(fixture.folderReads).toEqual([]);
     }),
   );
 });

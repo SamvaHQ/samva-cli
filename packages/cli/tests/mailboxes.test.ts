@@ -12,13 +12,49 @@ import { runCli } from "./support/run-cli";
 
 // Never called: puts the spawned entry in this file's import graph for `vitest --changed`.
 void (() => import("./oauth-runner.ts"));
+void (() => import("./support/tty-runner.ts"));
 
 const runner = fileURLToPath(new URL("./oauth-runner.ts", import.meta.url));
 const mailboxId = "mbx_1234567890123456";
 const messageId = "msg_1234567890123456";
 const threadId = "thread_1234567890123456";
+const draftId = "mdraft_1234567890123456";
+const mailUrl = `https://samva.dev/mail/acme/${mailboxId}?thread=${threadId}`;
+const whoami = {
+  organization: {
+    id: "org_1234567890123456",
+    slug: "acme",
+    name: "Acme",
+    hostedMailDomain: "acme.samva.email",
+  },
+  credential: {
+    type: "user",
+    user: { id: "user_123", name: "Owner", email: "owner@example.com" },
+    role: "owner",
+  },
+};
 const actionId = "mbxact_1234567890123456";
 const date = "2026-10-06T00:00:00.000Z";
+const emailDraft = {
+  id: draftId,
+  channel: "email",
+  threadId: null,
+  inReplyToMessageId: null,
+  state: "saved",
+  lockedByActionId: null,
+  to: ["you@example.com"],
+  subject: "Hello",
+  createdAt: date,
+  updatedAt: date,
+  revision: 1,
+  endpointId: null,
+  cc: [],
+  bcc: [],
+  replyTo: [],
+  html: null,
+  text: "Hi",
+  attachments: [],
+};
 const reviewRound = 2;
 const endpoint = {
   id: "mbxep_1234567890123456",
@@ -73,6 +109,17 @@ const message = {
     },
   ],
   sentBy: { kind: "user", id: "user_123", displayName: "Reviewer" },
+  occurredAt: date,
+};
+const replyTargetSummary = {
+  id: messageId,
+  channel: message.channel,
+  direction: message.direction,
+  from: message.from,
+  to: ["support@example.com"],
+  subject: message.subject,
+  preview: message.replyText,
+  hasAttachments: true,
   occurredAt: date,
 };
 const held = {
@@ -430,12 +477,24 @@ let responses: Array<{ status: number; body?: unknown }> = [];
 /** What a GET of the replied-to message answers, outside the scripted responses, when set. */
 let repliedMessage: unknown;
 let peeks = 0;
+let identityRequests: RequestRecord[] = [];
 const repliedMessagePath = `/v1/mailboxes/${mailboxId}/messages/${messageId}`;
 let home: string;
 let apiUrl: string;
 const server = createTestServer(async (req, res) => {
   let raw = "";
   for await (const chunk of req) raw += chunk;
+  if (req.method === "GET" && req.url === "/v1/whoami") {
+    identityRequests.push({
+      method: req.method,
+      path: req.url,
+      headers: req.headers,
+      body: undefined,
+    });
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(whoami));
+    return;
+  }
   if (repliedMessage !== undefined && req.method === "GET" && req.url === repliedMessagePath) {
     peeks += 1;
     res.writeHead(200, { "content-type": "application/json" });
@@ -476,6 +535,7 @@ afterAll(async () => {
 const run = async (args: string[], body: unknown, status?: number, oauth = false, attempts = 1) => {
   requests = [];
   peeks = 0;
+  identityRequests = [];
   repliedMessage = args[0] === "reply" ? message : undefined;
   const responseStatus = status ?? (Predicate.isObject(body) && "actionId" in body ? 202 : 200);
   responses = Array.from({ length: attempts }, () => ({ body, status: responseStatus }));
@@ -716,7 +776,9 @@ describe("mailbox command HTTP contracts", () => {
       assertRequest(scenario.method, scenario.path, true);
       if (scenario.args[0] === "thread-update")
         expect(requests[0]?.body).toEqual({ done: true, closed: true });
-      expect(JSON.parse(result.stdout)).toEqual(scenario.response);
+      expect(JSON.parse(result.stdout)).toEqual(
+        scenario.args[0] === "read" ? { ...message, url: mailUrl } : scenario.response,
+      );
     });
     it(`renders human output for ${scenario.args.join(" ")}`, async () => {
       const result = await run(scenario.args, scenario.response, scenario.status, true);
@@ -1451,7 +1513,7 @@ describe("mailbox command HTTP contracts", () => {
       const result = await run(["read", mailboxId, messageId, ...(json ? ["--json"] : [])], data);
       expect(result.code, result.stderr).toBe(0);
       expect(result.stderr).toBe("");
-      if (json) expect(JSON.parse(result.stdout)).toEqual(data);
+      if (json) expect(JSON.parse(result.stdout)).toEqual({ ...data, url: mailUrl });
       else {
         expect(result.stdout).toContain("sender@example.com");
         expect(result.stdout).toContain(date);
@@ -1488,7 +1550,7 @@ describe("mailbox command HTTP contracts", () => {
     const result = await run(["read", mailboxId, messageId, "--json"], message);
     expect(result.code, result.stderr).toBe(0);
     assertRequest("GET", `/v1/mailboxes/${mailboxId}/messages/${messageId}`);
-    expect(JSON.parse(result.stdout)).toEqual(message);
+    expect(JSON.parse(result.stdout)).toEqual({ ...message, url: mailUrl });
     expect(result.stdout).not.toContain("untrusted");
   });
   it("puts the untrusted notice before headers and reply text", async () => {
@@ -1499,6 +1561,431 @@ describe("mailbox command HTTP contracts", () => {
     expect(result.stdout).toContain("<external@example.com>");
     expect(result.stdout).toContain("New text");
     expect(result.stdout).toContain("Full body with quote");
+  });
+
+  it("uses a link's organization ahead of the flag and the profile for one OAuth read", async () => {
+    const url = mailUrl.replace("/acme/", "/linked-org/");
+    const page = { items: [message], nextCursor: null };
+    const result = await run(
+      ["read", url, "--org", "flag-org", "--json", "--web", "--no-input"],
+      page,
+      200,
+      true,
+    );
+    expect(result.code, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({ ...page, url });
+    expect(requests).toMatchObject([
+      {
+        method: "GET",
+        path: `/v1/mailboxes/${mailboxId}/threads/${threadId}/content`,
+        headers: { authorization: "Bearer oauth-test-token", "x-org-slug": "linked-org" },
+      },
+    ]);
+    const next = await run(["read", mailboxId, messageId, "--json"], message, 200, true);
+    expect(next.code, next.stderr).toBe(0);
+    expect(requests[0]?.headers["x-org-slug"]).toBe("acme");
+  });
+
+  it("checks the key's organization before accessing a thread link", async () => {
+    const result = await run(["read", mailUrl.replace("/acme/", "/other-org/"), "--json"], {});
+    expect(result.code).toBe(4);
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      reason: "api_key_org_mismatch",
+      message: expect.stringContaining("other-org"),
+    });
+    expect(identityRequests).toHaveLength(1);
+    expect(identityRequests[0]?.headers["x-api-key"]).toBe("sk_test_mailbox");
+    expect(requests).toEqual([]);
+  });
+
+  for (const mode of ["human", "json", "all"] as const) {
+    it(`reads thread content with ${mode} output and stays plain on a pipe`, async () => {
+      requests = [];
+      const {
+        replyText: _replyText,
+        text: _text,
+        sentBy: _sentBy,
+        ...messageWithoutBody
+      } = message;
+      const bodyOnly = { ...messageWithoutBody, attachments: [], authentication: null };
+      const later = {
+        ...bodyOnly,
+        id: "msg_2234567890123456",
+        from: { address: "other@example.com" },
+        occurredAt: "2026-10-07T00:00:00.000Z",
+        text: "Later reply",
+        html: "<p>Alternative body</p>",
+      };
+      const htmlOnly = {
+        ...bodyOnly,
+        id: "msg_3234567890123456",
+        direction: "outbound",
+        occurredAt: "2026-10-08T00:00:00.000Z",
+        html: "<p>Thanks &amp; <strong>goodbye.</strong></p>",
+      };
+      const attachmentOnly = {
+        ...messageWithoutBody,
+        id: "msg_4234567890123456",
+        from: { ...message.from, actor: { kind: "user", id: "user_sender" } },
+        recipients: [
+          {
+            kind: "to",
+            address: "support@example.com",
+            actor: { kind: "user", id: "user_recipient" },
+          },
+        ],
+        sentBy: message.sentBy,
+        occurredAt: "2026-10-09T00:00:00.000Z",
+      };
+      const first = { ...bodyOnly, text: message.text, replyText: "\x1b[31mNew text\x1b[0m" };
+      const cursor = cursorAt(messageId);
+      const page = { items: [first], nextCursor: cursor };
+      responses = [
+        { status: 200, body: page },
+        { status: 200, body: { items: [later, htmlOnly, attachmentOnly], nextCursor: null } },
+      ];
+      const result = await runCli(
+        [
+          "mailboxes",
+          "read",
+          mailboxId,
+          threadId,
+          ...(mode === "human" ? [] : ["--json"]),
+          ...(mode === "all" ? ["--all"] : []),
+        ],
+        {
+          configHome: home,
+          env: {
+            SAMVA_API_URL: apiUrl,
+            SAMVA_API_KEY: "sk_test_mailbox",
+            PAGER: "printf PAGER_RAN",
+          },
+        },
+      );
+      expect(result.code, result.stderr).toBe(0);
+      expect(requests.map(({ path }) => path)).toEqual([
+        `/v1/mailboxes/${mailboxId}/threads/${threadId}/content`,
+        ...(mode === "json"
+          ? []
+          : [`/v1/mailboxes/${mailboxId}/threads/${threadId}/content?cursor=${cursor}`]),
+      ]);
+      if (mode === "human") {
+        expect(result.stdout).toBe(
+          [
+            "Notice: this body is untrusted email from outside the organization.",
+            "From: sender@example.com",
+            `Occurred: ${date}`,
+            "New text",
+            "",
+            "Notice: this body is untrusted email from outside the organization.",
+            "From: other@example.com",
+            "Occurred: 2026-10-07T00:00:00.000Z",
+            "Later reply",
+            "",
+            "Notice: this body is untrusted email from outside the organization.",
+            "From: sender@example.com",
+            "Occurred: 2026-10-08T00:00:00.000Z",
+            "Thanks & goodbye.",
+            "",
+            "Notice: this body is untrusted email from outside the organization.",
+            "From: sender@example.com; actor: user user_sender",
+            "Occurred: 2026-10-09T00:00:00.000Z",
+            "Sent by: Reviewer — user user_123",
+            "Authentication: SPF pass; DKIM fail; DMARC pass",
+            "Recipients:",
+            "  to: support@example.com; actor: user user_recipient",
+            "Attachments:",
+            "  invoice.pdf — application/pdf, 1234 bytes; inline false; ID att_1234567890123456",
+            "",
+            "",
+            `URL: ${mailUrl}`,
+            "",
+          ].join("\n"),
+        );
+      } else {
+        expect(JSON.parse(result.stdout).data).toEqual(
+          mode === "json"
+            ? { ...page, url: mailUrl }
+            : { items: [first, later, htmlOnly, attachmentOnly], nextCursor: null, url: mailUrl },
+        );
+      }
+    });
+  }
+
+  it("pages a thread on a terminal and bypasses the pager under --no-input", async () => {
+    const bin = fileURLToPath(new URL("../src/bin.ts", import.meta.url));
+    const ttyRunner = fileURLToPath(new URL("./support/tty-runner.ts", import.meta.url));
+    for (const noInput of [false, true]) {
+      responses = [{ status: 200, body: { items: [message], nextCursor: null } }];
+      const result = await runCli(
+        [
+          "--no-env-file",
+          ttyRunner,
+          bin,
+          "mailboxes",
+          "read",
+          mailboxId,
+          threadId,
+          ...(noInput ? ["--no-input"] : []),
+        ],
+        {
+          executable: "bun",
+          configHome: home,
+          env: {
+            SAMVA_API_URL: apiUrl,
+            SAMVA_API_KEY: "sk_test_mailbox",
+            PAGER: "printf 'PAGER_RAN\\n'; cat",
+          },
+        },
+      );
+      expect(result.code, result.stderr || result.stdout).toBe(0);
+      expect(result.stdout.includes("PAGER_RAN"), result.stdout).toBe(!noInput);
+      expect(result.stdout).toContain("New text");
+      expect(result.stdout.trimEnd()).toMatch(/URL: https:\/\/samva\.dev\/mail\//u);
+      expect(result.stdout.trimEnd().endsWith(mailUrl)).toBe(true);
+    }
+  });
+
+  it("saves a new email draft and prints its ID and web link", async () => {
+    const result = await run(
+      [
+        "send",
+        mailboxId,
+        "--to",
+        "you@example.com",
+        "--cc",
+        "team@example.com",
+        "--subject",
+        "Hello",
+        "--text",
+        "Hi",
+        "--draft",
+      ],
+      emailDraft,
+      201,
+    );
+    expect(result.code, result.stderr).toBe(0);
+    assertRequest("POST", `/v1/mailboxes/${mailboxId}/drafts`);
+    expect(requests[0]?.body).toEqual({
+      to: ["you@example.com"],
+      cc: ["team@example.com"],
+      subject: "Hello",
+      text: "Hi",
+    });
+    expect(result.stdout).toContain(draftId);
+    expect(
+      result.stdout.trimEnd().endsWith(`https://samva.dev/mail/acme/${mailboxId}?draft=${draftId}`),
+    ).toBe(true);
+  });
+
+  it("saves a reply draft by message ID and lets the API fill its headers", async () => {
+    const response = {
+      ...emailDraft,
+      threadId,
+      inReplyToMessageId: messageId,
+      to: ["reply@example.com"],
+      subject: "Re: Invoice",
+      html: "<p>Thanks</p>",
+      text: null,
+    };
+    const result = await run(
+      ["reply", mailboxId, messageId, "--html", "<p>Thanks</p>", "--draft", "--json"],
+      response,
+      201,
+    );
+    expect(result.code, result.stderr).toBe(0);
+    assertRequest("POST", `/v1/mailboxes/${mailboxId}/drafts`);
+    expect(peeks).toBe(0);
+    expect(requests[0]?.body).toEqual({
+      inReplyToMessageId: messageId,
+      html: "<p>Thanks</p>",
+      replyAll: false,
+    });
+    expect(JSON.parse(result.stdout)).toEqual({ ...response, url: `${mailUrl}&draft=${draftId}` });
+  });
+
+  it("saves an SMS draft with a single recipient number", async () => {
+    const number = "+14155550123";
+    const result = await run(
+      ["send", mailboxId, "--channel", "sms", "--to", number, "--text", "Hi", "--draft", "--json"],
+      {
+        id: draftId,
+        channel: "sms",
+        threadId: null,
+        inReplyToMessageId: null,
+        state: "saved",
+        lockedByActionId: null,
+        to: [number],
+        subject: null,
+        createdAt: date,
+        updatedAt: date,
+        revision: 1,
+        text: "Hi",
+      },
+      201,
+    );
+    expect(result.code, result.stderr).toBe(0);
+    assertRequest("POST", `/v1/mailboxes/${mailboxId}/drafts`);
+    expect(requests[0]?.body).toEqual({ channel: "sms", to: number, text: "Hi" });
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      id: draftId,
+      channel: "sms",
+      url: `https://samva.dev/mail/acme/${mailboxId}?draft=${draftId}`,
+    });
+  });
+
+  it("uses the latest inbound message across pages for a reply-all draft from a link", async () => {
+    const linkedUrl = mailUrl.replace("/acme/", "/linked-org/");
+    const latestInboundId = "msg_2234567890123456";
+    const outboundId = "msg_3234567890123456";
+    const cursor = cursorAt(messageId);
+    const nextCursor = cursorAt(outboundId);
+    const response = {
+      ...emailDraft,
+      threadId,
+      inReplyToMessageId: latestInboundId,
+      text: "Thanks",
+    };
+    requests = [];
+    repliedMessage = undefined;
+    responses = [
+      { status: 200, body: { items: [replyTargetSummary], nextCursor: cursor } },
+      {
+        status: 200,
+        body: {
+          items: [{ ...replyTargetSummary, id: outboundId, direction: "outbound" }],
+          nextCursor,
+        },
+      },
+      {
+        status: 200,
+        body: {
+          items: [{ ...replyTargetSummary, id: latestInboundId }],
+          nextCursor: null,
+        },
+      },
+      { status: 201, body: response },
+    ];
+    const messagesPath = `/v1/mailboxes/${mailboxId}/threads/${threadId}/messages?limit=100`;
+    const result = await runCli(
+      [
+        "--no-env-file",
+        runner,
+        "mailboxes",
+        "reply",
+        linkedUrl,
+        "--text",
+        "Thanks",
+        "--draft",
+        "--all",
+        "--json",
+      ],
+      { executable: "bun", configHome: home, env: { SAMVA_API_URL: apiUrl, SAMVA_ORG: "env-org" } },
+    );
+    expect(result.code, result.stderr).toBe(0);
+    expect(
+      requests.map(({ method, path, headers }) => [method, path, headers["x-org-slug"]]),
+    ).toEqual([
+      ["GET", messagesPath, "linked-org"],
+      ["GET", `${messagesPath}&cursor=${cursor}`, "linked-org"],
+      ["GET", `${messagesPath}&cursor=${nextCursor}`, "linked-org"],
+      ["POST", `/v1/mailboxes/${mailboxId}/drafts`, "linked-org"],
+    ]);
+    expect(requests.at(-1)?.body).toEqual({
+      inReplyToMessageId: latestInboundId,
+      replyAll: true,
+      text: "Thanks",
+    });
+    expect(JSON.parse(result.stdout)).toEqual({
+      ...response,
+      url: `${linkedUrl}&draft=${draftId}`,
+    });
+  });
+
+  it("stops after three reply lookup pages and asks for explicit message IDs", async () => {
+    const cursors = [messageId, "msg_2234567890123456", "msg_3234567890123456"].map(cursorAt);
+    requests = [];
+    repliedMessage = undefined;
+    responses = cursors.map((nextCursor) => ({
+      status: 200,
+      body: { items: [replyTargetSummary], nextCursor },
+    }));
+    const result = await runCli(
+      [
+        "--no-env-file",
+        runner,
+        "mailboxes",
+        "reply",
+        mailUrl,
+        "--text",
+        "Thanks",
+        "--draft",
+        "--json",
+      ],
+      { executable: "bun", configHome: home, env: { SAMVA_API_URL: apiUrl } },
+    );
+    expect(result.code, result.stderr).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      reason: "thread_link_lookup_limit",
+      message:
+        "This Mail thread is too long to choose a message from its link. Supply id (mailbox ID) and messageId explicitly.",
+      next: "Use `samva mailboxes reply <mailbox-id> <message-id>`.",
+    });
+    const messagesPath = `/v1/mailboxes/${mailboxId}/threads/${threadId}/messages?limit=100`;
+    expect(requests.map(({ method, path }) => [method, path])).toEqual([
+      ["GET", messagesPath],
+      ["GET", `${messagesPath}&cursor=${cursors[0]}`],
+      ["GET", `${messagesPath}&cursor=${cursors[1]}`],
+    ]);
+  });
+
+  it("previews draft bodies and reply resolution without credentials or requests", async () => {
+    requests = [];
+    identityRequests = [];
+    const configHome = join(home, "no-credentials");
+    const preview = (args: string[]) =>
+      runCli(["mailboxes", ...args, "--draft", "--dry-run"], {
+        configHome,
+        env: { SAMVA_API_URL: apiUrl },
+      });
+    const reply = await preview([
+      "reply",
+      mailboxId,
+      messageId,
+      "--all",
+      "--text",
+      "Thanks",
+      "--json",
+    ]);
+    expect(reply.code, reply.stderr).toBe(0);
+    expect(JSON.parse(reply.stdout).data).toMatchObject({
+      method: "POST",
+      path: `/v1/mailboxes/${mailboxId}/drafts`,
+      payload: { inReplyToMessageId: messageId, replyAll: true, text: "Thanks" },
+      note: expect.stringContaining(messageId),
+    });
+    const link = await preview(["reply", mailUrl, "--text", "Thanks"]);
+    expect(link.code, link.stderr).toBe(0);
+    expect(link.stdout).toContain('"text": "Thanks"');
+    expect(link.stdout).toContain("latest inbound message");
+    expect(link.stdout).toContain("The API sets the recipients and subject");
+    expect(link.stdout).not.toContain("inReplyToMessageId");
+    const send = await preview([
+      "send",
+      mailboxId,
+      "--text",
+      "Hi",
+      "--subject",
+      "Hello",
+      "--to",
+      "you@example.com",
+    ]);
+    expect(send.code, send.stderr).toBe(0);
+    expect(send.stdout).toContain('"to":');
+    expect(send.stdout).toContain('"text": "Hi"');
+    expect(requests).toEqual([]);
+    expect(identityRequests).toEqual([]);
   });
   it("sends recipient arrays and forwards the idempotency header", async () => {
     const response = receipt("approvalRequired");

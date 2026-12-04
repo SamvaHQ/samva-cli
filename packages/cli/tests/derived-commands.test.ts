@@ -335,6 +335,14 @@ describe("derived CLI request contracts", () => {
         data: { dryRun: true, method: "POST", payload: { name: "Test group", type: "static" } },
       });
     }
+    const human = await runCli(["contact-groups", "create", "--data", data, "--dry-run"], {
+      configHome,
+      env: { SAMVA_API_URL: apiUrl },
+    });
+    expect(human.code, human.stderr).toBe(0);
+    expect(human.stdout).toContain("Dry run: POST /v1/contact-groups");
+    expect(human.stdout).toContain('"name": "Test group"');
+    expect(human.stdout).toContain('"type": "static"');
     expect(requests).toEqual([]);
   });
 

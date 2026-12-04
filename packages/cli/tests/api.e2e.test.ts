@@ -393,6 +393,17 @@ describe("samva api pagination", () => {
 });
 
 describe("samva api failures", () => {
+  it.each(["--json", "--jsonl"])("explains why %s is unnecessary", async (flag) => {
+    const result = await api(["x", flag]);
+    expect(result.code).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(JSON.parse(result.stderr)).toMatchObject({
+      reason: "api_machine_mode_refused",
+      message: expect.stringContaining("already prints the API's JSON"),
+    });
+    expect(result.stderr).toContain("Drop --json or --jsonl");
+    expect(requests).toHaveLength(0);
+  });
   it.each([
     [401, 4],
     [403, 4],

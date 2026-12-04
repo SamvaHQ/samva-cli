@@ -17,6 +17,7 @@ const select = async (config: SamvaConfig) => {
   // Same module registry as the store, so the flag services are the ones it reads.
   const { resolveExecutionSelection } = await import("../src/config/store");
   const { ApiUrl, Org, Profile } = await import("../src/lib/runtime");
+  const emptyFileSystem = FileSystem.makeNoop({});
   return resolveExecutionSelection.pipe(
     Effect.provideService(Profile, Option.none()),
     Effect.provideService(ApiUrl, Option.none()),
@@ -24,8 +25,11 @@ const select = async (config: SamvaConfig) => {
     Effect.provideService(
       FileSystem.FileSystem,
       FileSystem.makeNoop({
-        exists: () => Effect.succeed(true),
-        readFileString: () => Effect.succeed(JSON.stringify(config)),
+        exists: (path) => Effect.succeed(path.endsWith("/config.json")),
+        readFileString: (path) =>
+          path.endsWith("/config.json")
+            ? Effect.succeed(JSON.stringify(config))
+            : emptyFileSystem.readFileString(path),
       }),
     ),
     Effect.provide(Path.layer),
