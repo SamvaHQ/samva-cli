@@ -1,7 +1,7 @@
 import { SamvaCliError, toCliApiError } from "../errors";
 
 /** What an API key cannot do, as the verb the next step names. */
-export type PersonOnlyAction = "approve" | "deny" | "release" | "discard" | "cancel" | "retry";
+export type PersonOnlyAction = "approve" | "deny" | "discard" | "cancel" | "retry";
 
 const personOnlyNext = (action: PersonOnlyAction) => {
   switch (action) {
@@ -13,8 +13,6 @@ const personOnlyNext = (action: PersonOnlyAction) => {
       return "Cancelling a send needs a permitted person signed in with `samva login`; an API key cannot cancel.";
     case "retry":
       return "Resuming an action needs a permitted person signed in with `samva login`; an API key cannot resume it. Keep the original action and key.";
-    case "release":
-      return "Releasing a held message needs a person signed in with `samva login`; an API key cannot release.";
     case "discard":
       return "Discarding a held message needs a person signed in with `samva login`; an API key cannot discard.";
   }

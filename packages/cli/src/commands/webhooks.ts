@@ -64,6 +64,14 @@ const list = deriveOverride(
   "list",
   {
     namespace: Flag.String("namespace").pipe(Flag.withSchema(NamespaceId), Flag.optional),
+    search: Flag.String("search").pipe(
+      Flag.withDescription("Filter by a search term matched against name and URL"),
+      Flag.optional,
+    ),
+    status: Flag.Literals("status", ["active", "disabled"]).pipe(
+      Flag.withDescription("Filter by endpoint status"),
+      Flag.optional,
+    ),
     cursor: Flag.String("cursor").pipe(
       Flag.withDescription("Resume after this nextCursor from a previous page"),
       Flag.optional,
@@ -76,10 +84,12 @@ const list = deriveOverride(
     json: jsonFlag,
   },
   {
-    mapInput: ({ namespace, cursor, limit }) => ({
+    mapInput: ({ namespace, search, status, cursor, limit }) => ({
       cursor: Option.getOrUndefined(cursor),
       limit: Option.getOrUndefined(limit),
       namespaceId: Option.getOrUndefined(namespace),
+      search: Option.getOrUndefined(search),
+      status: Option.getOrUndefined(status),
     }),
     call: (request) => Webhooks.list(request),
     failure: "Could not list webhooks",

@@ -20,6 +20,7 @@ import {
 } from "../errors";
 import { getClientProvider } from "../lib/client";
 import { deriveOverride } from "../lib/derive/curated";
+import { namespaceField, namespaceFlag } from "../lib/namespace";
 import { jsonFlag, printFields, printJson } from "../lib/output";
 import { waitReasonPhrase } from "../lib/wait-reason";
 
@@ -384,6 +385,7 @@ const list = deriveOverride(
     status: statusFlag,
     channel: channelFlag,
     direction: directionFlag,
+    namespace: namespaceFlag("list"),
     conversationId: conversationIdFlag,
     contactId: contactIdFlag,
     from: fromFlag,
@@ -399,6 +401,7 @@ const list = deriveOverride(
       status,
       channel,
       direction,
+      namespace,
       conversationId,
       contactId,
       from,
@@ -408,6 +411,7 @@ const list = deriveOverride(
       channel: Option.getOrUndefined(channel),
       direction: Option.getOrUndefined(direction),
       status: Option.getOrUndefined(status),
+      ...namespaceField(namespace),
       conversationId: Option.getOrUndefined(conversationId),
       contactId: Option.getOrUndefined(contactId),
       from: Option.getOrUndefined(from),

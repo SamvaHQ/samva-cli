@@ -1,3 +1,12 @@
+## @samva/cli-linux-x64@0.51.0
+
+### Filter more lists from the terminal
+
+`samva messages list` takes `--namespace`. `samva conversations list` takes `--status`,
+`--channel`, `--contact-id`, `--mailbox-id`, `--after`, and `--before`. `samva templates list`
+takes `--category`, `--channel`, `--status`, `--search`, and `--project-id`. `samva webhooks list`
+takes `--search` and `--status`.
+
 ## @samva/cli-linux-x64@0.50.0
 
 ### Read mail and save reply drafts from the terminal

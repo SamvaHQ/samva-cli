@@ -4,6 +4,11 @@ import { basename, dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
+  CHANNEL_VALUES,
+  TEMPLATE_CATEGORY_VALUES,
+  TEMPLATE_STATUS_VALUES,
+} from "@samva/core/shared/enums";
+import {
   formatReportedDiagnostic,
   type ReportedDiagnostic,
 } from "@samva/core/shared/template-diagnostics";
@@ -716,6 +721,26 @@ const listRemote = deriveOverride(
     ),
     limit: Flag.Int("limit").pipe(Flag.withDescription("Items per page"), Flag.optional),
     namespace: namespaceFlag("list"),
+    category: Flag.Literals("category", TEMPLATE_CATEGORY_VALUES).pipe(
+      Flag.withDescription("Filter by template category"),
+      Flag.optional,
+    ),
+    channel: Flag.Literals("channel", CHANNEL_VALUES).pipe(
+      Flag.withDescription("Filter by channel"),
+      Flag.optional,
+    ),
+    status: Flag.Literals("status", TEMPLATE_STATUS_VALUES).pipe(
+      Flag.withDescription("Filter by template status"),
+      Flag.optional,
+    ),
+    search: Flag.String("search").pipe(
+      Flag.withDescription("Filter by a search term matched against template name and slug"),
+      Flag.optional,
+    ),
+    projectId: Flag.String("project-id").pipe(
+      Flag.withDescription("Filter by template project id"),
+      Flag.optional,
+    ),
     shared: sharedFilterFlag,
     all: Flag.Boolean("all").pipe(
       Flag.withDescription("Traverse every page (requires --jsonl)"),
@@ -724,10 +749,25 @@ const listRemote = deriveOverride(
     json: jsonFlag,
   },
   {
-    mapInput: ({ cursor, limit, namespace, shared }) => ({
+    mapInput: ({
+      cursor,
+      limit,
+      namespace,
+      category,
+      channel,
+      status,
+      search,
+      projectId,
+      shared,
+    }) => ({
       cursor: Option.getOrUndefined(cursor),
       limit: Option.getOrUndefined(limit),
       ...namespaceField(namespace),
+      category: Option.getOrUndefined(category),
+      channel: Option.getOrUndefined(channel),
+      status: Option.getOrUndefined(status),
+      search: Option.getOrUndefined(search),
+      projectId: Option.getOrUndefined(projectId),
       ...Option.match(shared, {
         onNone: () => ({}),
         onSome: (value) => ({ shared: value === "true" }),

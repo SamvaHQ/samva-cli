@@ -1,4 +1,5 @@
 import { ConversationId } from "@samva/core/shared/base";
+import { CHANNEL_VALUES, CONVERSATION_STATUS_VALUES } from "@samva/core/shared/enums";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -15,6 +16,30 @@ const list = deriveOverride(
   "list",
   {
     namespace: namespaceFlag("list"),
+    status: Flag.Literals("status", CONVERSATION_STATUS_VALUES).pipe(
+      Flag.withDescription("Filter by conversation status"),
+      Flag.optional,
+    ),
+    channel: Flag.Literals("channel", CHANNEL_VALUES).pipe(
+      Flag.withDescription("Filter by channel"),
+      Flag.optional,
+    ),
+    contactId: Flag.String("contact-id").pipe(
+      Flag.withDescription("Filter by contact id"),
+      Flag.optional,
+    ),
+    mailboxId: Flag.String("mailbox-id").pipe(
+      Flag.withDescription("Filter by mailbox id"),
+      Flag.optional,
+    ),
+    after: Flag.String("after").pipe(
+      Flag.withDescription("Only conversations created after this ISO 8601 instant"),
+      Flag.optional,
+    ),
+    before: Flag.String("before").pipe(
+      Flag.withDescription("Only conversations created before this ISO 8601 instant"),
+      Flag.optional,
+    ),
     limit: Flag.Int("limit").pipe(Flag.withDescription("Items per page"), Flag.optional),
     cursor: Flag.String("cursor").pipe(
       Flag.withDescription("Resume after nextCursor"),
@@ -23,8 +48,24 @@ const list = deriveOverride(
     json: jsonFlag,
   },
   {
-    mapInput: ({ namespace, limit, cursor }) => ({
+    mapInput: ({
+      namespace,
+      status,
+      channel,
+      contactId,
+      mailboxId,
+      after,
+      before,
+      limit,
+      cursor,
+    }) => ({
       ...namespaceField(namespace),
+      status: Option.getOrUndefined(status),
+      channel: Option.getOrUndefined(channel),
+      contactId: Option.getOrUndefined(contactId),
+      mailboxId: Option.getOrUndefined(mailboxId),
+      after: Option.getOrUndefined(after),
+      before: Option.getOrUndefined(before),
       limit: Option.getOrUndefined(limit),
       cursor: Option.getOrUndefined(cursor),
     }),

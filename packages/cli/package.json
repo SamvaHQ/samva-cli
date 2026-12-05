@@ -1,6 +1,6 @@
 {
   "name": "@samva/cli",
-  "version": "0.50.0",
+  "version": "0.51.0",
   "description": "Samva CLI: send email and WhatsApp messages and manage domains, templates, and mailboxes from your terminal",
   "keywords": [
     "cli",
@@ -44,6 +44,7 @@
     "build:release-artifacts": "slot --all bun run scripts/build-release-artifacts.ts",
     "test": "slot --all vitest run --root ../.. --project cli --project serial-cli",
     "test:package": "slot --all vitest run --root ../.. --project serial-cli",
+    "update:help-baseline": "bun run scripts/update-help-baseline.ts",
     "typecheck": "slot 'effect-tsgo tsrs --noEmit && effect-tsgo tsrs --noEmit -p tests/consumer/tsconfig.json && effect-tsgo tsrs --noEmit -p tests/consumer/tsconfig.default.json \"$@\"'"
   },
   "devDependencies": {
@@ -64,10 +65,10 @@
     "vitest": "catalog:"
   },
   "optionalDependencies": {
-    "@samva/cli-darwin-arm64": "workspace:0.50.0",
-    "@samva/cli-darwin-x64": "workspace:0.50.0",
-    "@samva/cli-linux-arm64": "workspace:0.50.0",
-    "@samva/cli-linux-x64": "workspace:0.50.0"
+    "@samva/cli-darwin-arm64": "workspace:0.51.0",
+    "@samva/cli-darwin-x64": "workspace:0.51.0",
+    "@samva/cli-linux-arm64": "workspace:0.51.0",
+    "@samva/cli-linux-x64": "workspace:0.51.0"
   },
   "engines": {
     "node": ">=18"
