@@ -74,7 +74,10 @@ const status = deriveOverride(
       Flag.withDescription("Continuation from the previous page"),
       Flag.optional,
     ),
-    limit: Flag.Int("limit").pipe(Flag.withDefault(20)),
+    limit: Flag.Int("limit").pipe(
+      Flag.withDescription("Numbers per page, 1–100 (default 20)"),
+      Flag.withDefault(20),
+    ),
     json: jsonFlag,
   },
   {
@@ -137,7 +140,7 @@ const status = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Show connected WhatsApp numbers, verification, quality, and messaging limits",
+    "Show connected WhatsApp numbers, verification, quality, and messaging limits. --json returns {items, nextCursor} with the API field names; an organization with no numbers succeeds with no items",
   ),
 );
 
@@ -151,7 +154,7 @@ const fromFlag = Flag.String("from").pipe(
   Flag.withMetavar("+E164"),
   Flag.withSchema(PhoneE164.annotate({ description: "E.164 phone number, such as +14155550124" })),
   Flag.withDescription(
-    "Sending business number in E.164 format, such as +14155550124; omit to use the default number",
+    "Sending business number in E.164 format, such as +14155550124; omit to use the default number: the default of the send's namespace (the contact's or conversation's, or a namespace key's own), else, for a caller that reaches the whole organization, the organization-level default. With no default in scope, as when every number sits in a namespace, the send fails with ValidationError",
   ),
   Flag.optional,
 );
@@ -668,7 +671,11 @@ const messageStatus = deriveOverride(
         ["Updated", result.updatedAt],
       ]),
   },
-).pipe(Command.withDescription("Check the lifecycle status of a WhatsApp message"));
+).pipe(
+  Command.withDescription(
+    "Check the lifecycle status of a WhatsApp message and why it is waiting. --json returns {id, channel, status, waitReason, reviewExpectedAt, createdAt, updatedAt}; a message on another channel exits 1",
+  ),
+);
 
 const message = Command.make("message").pipe(
   Command.withDescription("Inspect WhatsApp messages"),

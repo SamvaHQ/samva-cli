@@ -115,7 +115,7 @@ export const typesCommand = Command.make("types", {
   ),
   reference: Flag.String("reference").pipe(
     Flag.withDescription(
-      "With --by id (default exact): exact pins one publication per template; contract-latest follows the newest publication that validates input identically",
+      "With --by id (default exact): exact pins one publication per template; contract-latest follows the newest publication that validates input identically. Refused with --by slug",
     ),
     Flag.optional,
   ),
@@ -125,7 +125,9 @@ export const typesCommand = Command.make("types", {
   ),
   json: jsonFlag,
 }).pipe(
-  Command.withDescription("Generate typed template inputs from the authenticated catalog"),
+  Command.withDescription(
+    "Generate typed template inputs from the authenticated catalog. A schema the generator cannot express as a checking type fails with the template and JSON pointer instead of generating unknown",
+  ),
   Command.withExamples([
     {
       command: "samva templates types --out src/samva-templates.ts",

@@ -23,7 +23,9 @@ export const orgInviteCommand = deriveOverride(
     ),
     namespace: Flag.String("namespace").pipe(
       Flag.withSchema(NamespaceId),
-      Flag.withDescription("Restrict the member to this namespace (ns_...)"),
+      Flag.withDescription(
+        "Restrict the member to this namespace (ns_...); --mailbox-address must then be on a verified receiving domain in the namespace or a shared organization domain, and with neither the invite fails with ValidationError",
+      ),
       Flag.optional,
     ),
     dryRun: Flag.Boolean("dry-run").pipe(
@@ -60,7 +62,9 @@ export const orgInviteCommand = deriveOverride(
       ]),
   },
 ).pipe(
-  Command.withDescription("Invite a teammate, optionally restricted to one namespace"),
+  Command.withDescription(
+    "Invite a teammate, optionally restricted to one namespace. Requires member-invite authority, which organization owners and admins hold and namespace-confined callers never do; anyone else gets 403",
+  ),
   Command.withExamples([
     {
       command:

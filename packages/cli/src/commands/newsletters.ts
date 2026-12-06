@@ -171,7 +171,11 @@ const listDomains = deriveOverride(
     failure: "Could not list newsletter domains",
     document: true,
   },
-).pipe(Command.withDescription("List newsletter domains"));
+).pipe(
+  Command.withDescription(
+    "List a newsletter's archive domains as {items, nextCursor}; omit --cursor for the first page",
+  ),
+);
 
 const addDomain = deriveOverride(
   "add",

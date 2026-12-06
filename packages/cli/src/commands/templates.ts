@@ -536,12 +536,14 @@ const check = Command.make("check", {
   tsconfig: tsconfigFlag,
   assetBase: assetBaseFlag,
   watch: Flag.Boolean("watch").pipe(
-    Flag.withDescription("Continuously re-run checks as project files change"),
+    Flag.withDescription(
+      "Continuously re-run checks as project files change; machine output is --jsonl, and --json with --watch exits 2",
+    ),
     Flag.withDefault(false),
   ),
 }).pipe(
   Command.withDescription(
-    "Type-check and compile local TSX templates, render every fixture, and report located findings",
+    "Type-check and compile local TSX templates, render every fixture, and report located findings. With --json, each finding in problems carries code, severity, message, file, line and column, and, where the compiler has them, range, fix, a machine-applicable edit, and upgrade (how to migrate a template in a format the compiler rejects). A failed check exits 1 and still carries the result",
   ),
   Command.withExamples([
     {
@@ -825,7 +827,7 @@ const createRemote = deriveOverride(
     ),
     shared: Flag.Boolean("shared").pipe(
       Flag.withDescription(
-        "Share the new organization-level project with every namespace; namespace-scoped keys read and send it but cannot change it",
+        "Share the new organization-level project with every namespace; namespace-scoped keys read and send it but cannot change it. Exits 2 with a namespace, or when shared in --data is false",
       ),
       Flag.withDefault(false),
     ),
@@ -913,7 +915,7 @@ const updateRemote = deriveOverride(
     ),
     shared: Flag.Literals("shared", ["true", "false"]).pipe(
       Flag.withDescription(
-        "Share the template's organization-level project with every namespace (true) or stop sharing it (false); applies to every entry in the project",
+        "Share the template's organization-level project with every namespace (true) or stop sharing it (false); applies to every entry in the project. Exits 2 when shared in --data disagrees",
       ),
       Flag.optional,
     ),

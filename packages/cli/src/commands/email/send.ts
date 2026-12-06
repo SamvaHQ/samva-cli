@@ -88,7 +88,7 @@ const timeZoneFlag = Flag.String("time-zone").pipe(
 );
 const fromFlag = Flag.String("from").pipe(
   Flag.withDescription(
-    "Sender address: a verified sender or any address on a verified domain. Omitted, the send uses the default sender, else the only verified sender",
+    "Sender address: a verified sender or any address on a verified domain. Omitted, the send uses the default sender, else the only verified sender, else fails with FromAddressRequiredError (422) listing verifiedDomains and addresses",
   ),
   Flag.optional,
 );
@@ -118,12 +118,14 @@ const trackClicksFlag = Flag.Literals("track-clicks", ["on", "off"]).pipe(
 );
 const attachFlag = Flag.String("attach").pipe(
   Flag.withDescription(
-    "File to attach (repeatable); small files travel inline, larger ones upload through media first",
+    "File to attach (repeatable), named by its basename with a content type from its extension (application/octet-stream when unknown). At most 10 files, 25 MiB each and in total, checked before any request (exit 2). Past the 4 MiB inline limit the largest files upload through media first; the send's retries reuse them and a rerun uploads again",
   ),
   Flag.atLeast(0),
 );
 const headerFlag = Flag.String("header").pipe(
-  Flag.withDescription("Custom email header as Name: Value (repeatable)"),
+  Flag.withDescription(
+    "Custom email header as Name: Value (repeatable), split at the first colon and trimmed; a missing name or value exits 2. The API rejects reserved names and oversized headers",
+  ),
   Flag.withMetavar("Name: Value"),
   Flag.atLeast(0),
 );

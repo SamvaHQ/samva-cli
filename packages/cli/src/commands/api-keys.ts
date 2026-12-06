@@ -418,7 +418,7 @@ const create = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Create an API key. The secret is shown once; the API refuses access you do not hold.",
+    "Create an API key. The secret is shown once; the API refuses access you do not hold. Give it --full-access or restricted access (--grant, --mailbox-permission, --namespace), not both and not neither, and --mailbox only with --mailbox-permission, or it exits 2. --json returns {apiKey, key, displayOnce, warning}",
   ),
   Command.withExamples([
     { command: "samva api-keys create --name ci --grant email=write --dry-run" },
@@ -559,7 +559,7 @@ const rotate = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Replace an API key with a new secret, same owner, name, and access. The old key stops working at once.",
+    "Replace an API key with a new secret, same owner, name, and access. The old key stops working at once. --json returns {apiKey, key, displayOnce, warning}",
   ),
   Command.withExamples([
     { command: "samva api-keys rotate key_abc123 --dry-run" },

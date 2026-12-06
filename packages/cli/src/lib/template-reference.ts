@@ -16,14 +16,14 @@ import { SamvaCliError } from "../errors";
 
 export const publicationIdFlag = Flag.String("publication-id").pipe(
   Flag.withDescription(
-    "Pin one exact publication, so nothing published later changes what this renders",
+    "Pin one exact publication, so nothing published later changes what this renders; requires --template-id and excludes --input-contract-id",
   ),
   Flag.optional,
 );
 
 export const inputContractIdFlag = Flag.String("input-contract-id").pipe(
   Flag.withDescription(
-    "Follow the newest publication that still validates input identically to this contract",
+    "Follow the newest publication that still validates input identically to this contract; requires --template-id and excludes --publication-id",
   ),
   Flag.optional,
 );

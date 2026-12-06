@@ -135,7 +135,7 @@ const bccFlag = Flag.String("bcc").pipe(
 );
 const fromFlag = Flag.String("from").pipe(
   Flag.withDescription(
-    "Sender address: a verified sender or any address on a verified domain. Omitted, the send uses the default sender, else the only verified sender",
+    "Sender address: a verified sender or any address on a verified domain. Omitted, the send uses the default sender, else the only verified sender, else fails with FromAddressRequiredError (422) listing verifiedDomains and addresses",
   ),
   Flag.optional,
 );

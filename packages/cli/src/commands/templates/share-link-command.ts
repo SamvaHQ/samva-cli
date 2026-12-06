@@ -16,7 +16,9 @@ const projectArgument = Argument.String("project-id").pipe(
 );
 const slugFlag = Flag.String("slug").pipe(
   Flag.withSchema(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{3,60}$/u))),
-  Flag.withDescription("Globally unique link slug: 3–60 lowercase letters, digits, or hyphens"),
+  Flag.withDescription(
+    "Globally unique link slug: 3–60 lowercase letters, digits, or hyphens. A taken slug fails with SlugTaken (409) and details.suggestion; choose the next slug yourself",
+  ),
 );
 const dryRunFlag = Flag.Boolean("dry-run").pipe(
   Flag.withDescription("Preview the request without contacting the API"),
@@ -50,7 +52,9 @@ const create = deriveOverride(
     render: (value) => renderLink(value),
   },
 ).pipe(
-  Command.withDescription("Export the latest Save as a share link and create its link"),
+  Command.withDescription(
+    "Export the latest Save as a share link and create its link; the slug defaults to the slugified project name",
+  ),
   Command.withExamples([
     { command: "samva templates share-link create tproj_abc123 --slug for-context-dev --json" },
     { command: "samva templates share-link create tproj_abc123 --dry-run" },
@@ -100,7 +104,9 @@ const get = deriveOverride(
     render: (value) => renderLink(value),
   },
 ).pipe(
-  Command.withDescription("Read the share link, view and open counts, and update time"),
+  Command.withDescription(
+    "Read the share link, view and open counts, and update time; --json data is null when the project has none",
+  ),
   Command.withExamples([{ command: "samva templates share-link get tproj_abc123 --json" }]),
 );
 

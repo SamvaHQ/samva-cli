@@ -206,7 +206,7 @@ const update = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Rename an agent or change its spend cap immediately, without publishing",
+    "Rename an agent or change its spend cap immediately, without publishing. No change, or both spend-cap flags, exits 2",
   ),
   Command.withExamples([
     { command: 'samva agents update agt_1234567890123456 --name "Shop assistant"' },
@@ -316,7 +316,7 @@ const publish = Command.make("publish", {
   json: jsonFlag,
 }).pipe(
   Command.withDescription(
-    "Publish the draft, or --dir <directory> to build and publish a local module; without --revision reads the current revision",
+    "Publish the draft, or --dir <directory> to build and publish a local module; without --revision reads the current revision. A draft or module that matches the latest version publishes nothing and says so (published: false in --json)",
   ),
   Command.withExamples([
     { command: "samva agents publish agt_1234567890123456 --json" },

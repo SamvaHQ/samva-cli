@@ -733,7 +733,9 @@ export const publish = Command.make("publish", {
     Argument.optional,
   ),
   all: Flag.Boolean("all").pipe(
-    Flag.withDescription("Publish every template in the project at one commit"),
+    Flag.withDescription(
+      "Publish every template in the project at one commit; exits 1 when any entry did not publish",
+    ),
     Flag.withDefault(false),
   ),
   commit: Flag.String("commit").pipe(

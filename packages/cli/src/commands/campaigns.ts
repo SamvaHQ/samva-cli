@@ -1085,7 +1085,9 @@ const report = deriveOverride(
       }),
   },
 ).pipe(
-  Command.withDescription("Show an email run's recipient report; opens and clicks are directional"),
+  Command.withDescription(
+    "Show an email run's recipient report; opens and clicks are directional unique-recipient counts with machine observations excluded, and --json keeps the engagement.measurement marker",
+  ),
   Command.withExamples([
     { command: "samva campaigns report camp_abc123 crun_def456" },
     { command: "samva campaigns report camp_abc123 crun_def456 --json" },

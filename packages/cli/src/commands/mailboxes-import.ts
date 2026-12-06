@@ -232,7 +232,7 @@ export const mailboxesImportCommand = Command.make("import", {
   json: jsonFlag,
 }).pipe(
   Command.withDescription(
-    "Upload exported mail into an existing mailbox as history, without live-mail events",
+    "Upload exported mail into an existing mailbox as history, without live-mail events or notifications, then wait for the job and print imported, duplicate, spam/trash, and failed counts. Every nonempty archive joins one job, started once, so its counts cover the whole tree; Apple packages stage Inbox, Sent, Archive, then other mailbox paths, and package paths become labels. --json returns {items, files, skippedEmpty}: items holds the job summary, files the source archives with Apple tableOfContents detection and warnings, and skippedEmpty the empty Apple packages. A failed job or failed messages exit 1 and keep the result. Archives totalling more than twice the remaining mailbox storage are refused before any bytes upload: reason PaymentRequiredError, status 402, details.resource mailbox_storage, exit 1. Repeating an export deduplicates within the mailbox",
   ),
   Command.withExamples([
     { command: "samva mailboxes import mbx_1234567890123456 Takeout/Mail/All-mail.mbox" },

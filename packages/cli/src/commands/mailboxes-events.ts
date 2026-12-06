@@ -234,12 +234,12 @@ export const mailboxesEventsCommand = Command.make("events", {
   noReconnect: Flag.Boolean("no-reconnect").pipe(
     Flag.withDefault(false),
     Flag.withDescription(
-      "Exit non-zero with the last cursor when the connection drops, instead of reconnecting from it",
+      "Exit 1 when the connection drops, instead of reconnecting; the error names the last handled cursor, when there is one, to resume from with --cursor",
     ),
   ),
 }).pipe(
   Command.withDescription(
-    "Tail mailbox events, one record per line; --jsonl wraps each in a result envelope; a dropped connection reconnects from the last cursor; Ctrl+C exits cleanly",
+    "Tail mailbox events, one {cursor, id, event} record per line; --jsonl wraps each in a result envelope, --quiet prints none, and --json exits 2. A dropped connection reconnects from the last handled cursor, so an event can repeat but none is lost; each reconnect is one stderr line, or under --jsonl a warning envelope with reason mailbox_events_reconnecting, details.cursor, and details.attempt. A refusal ends the command with the server's tag as reason; 401 and 403 exit 4, and an expired cursor exits 1 (start again without --cursor). Ctrl+C exits cleanly",
   ),
   Command.withExamples([
     { command: "samva mailboxes events mbx_1234567890123456 --limit 10" },

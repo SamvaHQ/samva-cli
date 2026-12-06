@@ -50,7 +50,7 @@ export const fromBriefCommand = Command.make("from-brief", {
   json: jsonFlag,
 }).pipe(
   Command.withDescription(
-    "Create a template project from a brief, starting from the gallery design that fits it",
+    "Create a template project from a brief, starting from the gallery design that fits it, and print, where it can, the dashboard editor link that opens the template assistant with the brief ready to send. --json returns {template, startedFrom, alternatives, recreation, ask, editorUrl}",
   ),
   Command.withExamples([
     {

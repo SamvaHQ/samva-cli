@@ -144,7 +144,9 @@ export const logsCommand = Command.make("logs", {
   follow: Flag.Boolean("follow").pipe(
     Flag.withDefault(false),
     Flag.withAlias("f"),
-    Flag.withDescription("Print recent lines and follow new events until Ctrl+C"),
+    Flag.withDescription(
+      "Print recent lines and follow new events until Ctrl+C, reconnecting from the last stream position",
+    ),
   ),
   all: Flag.Boolean("all").pipe(
     Flag.withDefault(false),

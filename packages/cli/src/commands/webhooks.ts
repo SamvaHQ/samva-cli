@@ -154,7 +154,9 @@ const secret = deriveOverride(
       }),
   },
 ).pipe(
-  Command.withDescription("Read the current webhook signing secret (requires webhooks:update)"),
+  Command.withDescription(
+    "Read the current webhook signing secret (requires webhooks:update). --json returns {secret, createdAt, previousExpiresAt}; previousExpiresAt is when the previous secret stops verifying, or null",
+  ),
   Command.withExamples([{ command: "samva webhooks secret wep_abc123 --json" }]),
 );
 const logs = deriveOverride(
@@ -420,7 +422,9 @@ const rotate = deriveOverride(
       }),
   },
 ).pipe(
-  Command.withDescription("Rotate a webhook signing secret"),
+  Command.withDescription(
+    "Rotate a webhook signing secret; the previous secret keeps verifying for 24 hours. --json returns {secret, warning}; read the secret again with webhooks secret <id>",
+  ),
   Command.withExamples([
     { command: "samva webhooks rotate-secret wep_abc123 --dry-run" },
     { command: "samva webhooks rotate-secret wep_abc123 --yes --json" },
@@ -464,7 +468,9 @@ const create = deriveOverride(
       }),
   },
 ).pipe(
-  Command.withDescription("Create a customer webhook from JSON"),
+  Command.withDescription(
+    "Create a customer webhook from JSON. --json returns {endpoint, secret, warning}; read the secret again with webhooks secret <id>",
+  ),
   Command.withExamples([
     {
       command: `samva webhooks create --data '{"name":"delivery","url":"https://example.com/hook","eventTypes":["message.delivered"]}' --dry-run`,
