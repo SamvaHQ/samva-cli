@@ -1,3 +1,18 @@
+## @samva/cli-darwin-arm64@0.51.1
+
+### Correct the bundled agent guides
+
+The `AGENTS.md` shipped in `@samva/cli` now names the real `samva whatsapp status` paging flags,
+`--limit` and `--cursor`, and its `--json` page shape, `{items, nextCursor}`. The `AGENTS.md`
+shipped in `samva` no longer carries Samva-internal code generation instructions.
+
+### Command help states each command's result shape and refusals
+
+Use `samva <command> --help` or `--help --json` to look up a command’s output shape, flags,
+and refusal codes. Help now covers paging and results for email, webhooks, WhatsApp, API keys,
+mailbox imports and events, templates, and newsletter domains. The bundled `AGENTS.md` covers
+cross-command behavior such as write conflicts, approvals, publishing, and packaging.
+
 ## @samva/cli-darwin-arm64@0.51.0
 
 ### Filter more lists from the terminal

@@ -5,20 +5,33 @@ import { createReadStream } from "node:fs";
 import { access, chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { parseArgs } from "node:util";
 
 import * as Capacity from "@samva/platform/dev/capacity";
+import { Schema } from "effect";
 
 import { runReleaseCommand } from "./release-command.ts";
+
+const { values, positionals: requested } = parseArgs({
+  options: {
+    "out-root": { type: "string" },
+    "no-smoke": { type: "boolean", default: false },
+    prebuilt: { type: "boolean", default: false },
+  },
+  strict: true,
+  allowPositionals: true,
+});
+
+const PackageManifest = Schema.Struct({
+  name: Schema.NonEmptyString,
+  version: Schema.NonEmptyString,
+});
+const decodePackageManifest = Schema.decodeSync(Schema.fromJsonString(PackageManifest));
 
 await Capacity.withLease(
   { resource: "cpu", slots: "all", label: "CLI release artifacts" },
   async (lease) => {
     const environment = { ...process.env, ...lease.env };
-
-    type PackageManifest = {
-      readonly name: string;
-      readonly version: string;
-    };
 
     type ReleaseTarget = {
       readonly label: string;
@@ -31,9 +44,9 @@ await Capacity.withLease(
     const CLI_ROOT = resolve(import.meta.dir, "..");
     const REPOSITORY_ROOT = resolve(CLI_ROOT, "../..");
     const SELECTOR_ROOT = join(REPOSITORY_ROOT, "packages", "cli");
-    const selectorManifest = JSON.parse(
+    const selectorManifest = decodePackageManifest(
       await readFile(join(SELECTOR_ROOT, "package.json"), "utf8"),
-    ) as PackageManifest;
+    );
     const EXECUTABLE = "samva";
 
     const TARGETS: Record<string, ReleaseTarget> = {
@@ -67,32 +80,22 @@ await Capacity.withLease(
       },
     };
 
-    const args = process.argv.slice(2);
-    const outRootIndex = args.indexOf("--out-root");
-    if (outRootIndex >= 0 && args[outRootIndex + 1] === undefined) {
-      throw new Error("--out-root requires a path");
-    }
+    const outputRoot = values["out-root"];
     const RELEASE_ROOT =
-      outRootIndex >= 0 ? resolve(args[outRootIndex + 1]!) : join(CLI_ROOT, "dist", "release");
+      outputRoot === undefined ? join(CLI_ROOT, "dist", "release") : resolve(outputRoot);
     const NPM_ROOT = join(RELEASE_ROOT, "npm");
-    const skipSmoke = args.includes("--no-smoke");
-    const prebuilt = args.includes("--prebuilt");
-    const requested = args.filter(
-      (arg, index) => !arg.startsWith("-") && !(outRootIndex >= 0 && index === outRootIndex + 1),
-    );
-
-    const selectedTargets = (): ReleaseTarget[] => {
-      const labels = requested.length > 0 ? requested : Object.keys(TARGETS);
-      return labels.map((label) => {
-        const target = TARGETS[label];
-        if (!target) {
-          throw new Error(
-            `Unknown release target '${label}'. Expected one of: ${Object.keys(TARGETS).join(", ")}`,
-          );
-        }
-        return target;
-      });
-    };
+    const skipSmoke = values["no-smoke"];
+    const prebuilt = values.prebuilt;
+    const labels = requested.length > 0 ? requested : Object.keys(TARGETS);
+    const targets = labels.map((label) => {
+      const target = Object.hasOwn(TARGETS, label) ? TARGETS[label] : undefined;
+      if (!target) {
+        throw new Error(
+          `Unknown release target '${label}'. Expected one of: ${Object.keys(TARGETS).join(", ")}`,
+        );
+      }
+      return target;
+    });
 
     const sha256 = async (path: string): Promise<string> => {
       const hash = createHash("sha256");
@@ -111,9 +114,9 @@ await Capacity.withLease(
     };
 
     const buildTarget = async (target: ReleaseTarget) => {
-      const manifest = JSON.parse(
+      const manifest = decodePackageManifest(
         await readFile(join(target.packageRoot, "package.json"), "utf8"),
-      ) as PackageManifest;
+      );
       if (manifest.version !== selectorManifest.version) {
         throw new Error(
           `${manifest.name}@${manifest.version} must match @samva/cli@${selectorManifest.version}`,
@@ -219,7 +222,7 @@ await Capacity.withLease(
     await mkdir(NPM_ROOT, { recursive: true });
 
     const results = [];
-    for (const target of selectedTargets()) {
+    for (const target of targets) {
       console.log(`Building ${target.label}…`);
       const result = await buildTarget(target);
       if (target.platform === process.platform && target.arch === process.arch && !skipSmoke) {
