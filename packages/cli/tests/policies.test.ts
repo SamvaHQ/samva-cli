@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@effect/vitest";
+import { connectionScopeId } from "@samva/core/policy";
+import { UserId } from "@samva/core/shared/base";
 
 import { createTestServer } from "./support/http-server";
 import { runCli } from "./support/run-cli";
@@ -92,6 +94,45 @@ describe("samva policies", () => {
     expect(machine.code, machine.stderr).toBe(0);
     expect(JSON.parse(machine.stdout)).toMatchObject({ type: "result", data: snapshot });
     expect(requests).toEqual([getRequest, getRequest]);
+  });
+
+  it("round-trips connection rules through the SDK", async () => {
+    const connectionId = connectionScopeId({
+      kind: "connection",
+      clientId: "https://client.example.test/metadata.json",
+      userId: UserId.make("user_1234567890123456"),
+    });
+    const connectionPath = `/v1/policies/connection/${connectionId}`;
+    const rules = [
+      {
+        match: { kind: "operation", operation: "messages.*" },
+        decide: "person",
+        approvers: ["owner", "admin"],
+      },
+    ];
+    const connectionPolicy = { presets: [], rules };
+    const saved = { ...connectionPolicy, version: 1 };
+    reply = () => ({ status: 200, body: saved });
+    const update = await cli([
+      "set",
+      "connection",
+      connectionId,
+      "--if-version",
+      "0",
+      "--data",
+      JSON.stringify(connectionPolicy),
+      "--json",
+    ]);
+    expect(update.code, update.stderr).toBe(0);
+    expect(JSON.parse(update.stdout)).toMatchObject({ data: saved });
+    const read = await cli(["get", "connection", connectionId]);
+    expect(read.code, read.stderr).toBe(0);
+    expect(read.stdout).toContain("messages.*");
+    expect(read.stdout).toContain("owner, admin");
+    expect(requests).toEqual([
+      { method: "PUT", path: connectionPath, body: { ...connectionPolicy, ifVersion: 0 } },
+      { method: "GET", path: connectionPath, body: undefined },
+    ]);
   });
 
   it("reads the current version for preview and sends no mutation", async () => {

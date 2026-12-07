@@ -1,3 +1,15 @@
+## @samva/cli@0.52.0
+
+### Remove the Shopify integration and post-delivery check-in recipe
+
+**Breaking.** Remove calls to the Shopify integration, order lookups, and check-in recipe
+operations, including the Shopify recipe commands under `samva journeys`. To enroll a journey
+from your own integration, record a custom contact event and configure `event_property`
+enrollment. Email and WhatsApp steps can still bind values from that event.
+
+For new agents, replace `setupJob: "store"` or `--setup-job store` with `support` or `booking`.
+Agent reads can still return `store` for existing agents.
+
 ## @samva/cli@0.51.1
 
 ### Correct the bundled agent guides

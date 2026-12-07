@@ -13,9 +13,13 @@ import { jsonFlag, printFields, printJson } from "../lib/output";
 
 const scope = {
   kind: Argument.Literals("kind", PolicyScopeParams.kind.literals).pipe(
-    Argument.withDescription("Policy scope: organization, mailbox, apiKey, or agent"),
+    Argument.withDescription("Policy scope: organization, connection, mailbox, apiKey, or agent"),
   ),
-  id: Argument.String("id").pipe(Argument.withDescription("The scope's resource id")),
+  id: Argument.String("id").pipe(
+    Argument.withDescription(
+      "The resource id. For a connection, use connectionId from an approval request",
+    ),
+  ),
 };
 const ifVersionFlag = Flag.Int("if-version").pipe(
   Flag.withSchema(Policy.Version),
@@ -35,7 +39,7 @@ const printPolicy = (
     if (!policy.rules.length) yield* Console.log("  none");
     for (const rule of policy.rules)
       yield* Console.log(
-        `  ${JSON.stringify(rule.match)}: ${rule.decide === undefined ? `at least ${rule.atLeast}` : rule.decide}${rule.note === undefined ? "" : `; ${rule.note}`}`,
+        `  ${JSON.stringify(rule.match)}: ${rule.decide === undefined ? `at least ${rule.atLeast}` : rule.decide}${rule.approvers == null ? "" : ` (approvers: ${rule.approvers.join(", ")})`}${rule.note === undefined ? "" : `; ${rule.note}`}`,
       );
   });
 const get = deriveOverride(
@@ -150,7 +154,7 @@ const clear = Command.make("clear", {
 
 export const policiesCommand = Command.make("policies").pipe(
   Command.withDescription(
-    "Decision rules and approval floors for organizations, mailboxes, and keys",
+    "Decision rules and approval floors for organizations, OAuth connections, mailboxes, API keys, and agents",
   ),
   Command.withSubcommands([get, set, clear]),
 );

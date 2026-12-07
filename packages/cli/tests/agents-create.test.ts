@@ -9,7 +9,7 @@ import { createTestServer } from "./support/http-server";
 import { runCli } from "./support/run-cli";
 
 const id = "agt_1234567890123456";
-const draft = { name: "Shop assistant", setupJob: "store" };
+const draft = { name: "Support assistant", setupJob: "support" };
 const agent = {
   id,
   name: draft.name,
@@ -61,7 +61,7 @@ const cli = (args: ReadonlyArray<string>) =>
 
 describe("agent creation", () => {
   it("sends the setup job and returns the created agent in clean JSON", async () => {
-    const run = await cli(["--setup-job", "store", "--json"]);
+    const run = await cli(["--setup-job", "support", "--json"]);
     expect(run.code, run.stderr).toBe(0);
     expect(JSON.parse(run.stdout)).toMatchObject({
       type: "result",
@@ -79,7 +79,7 @@ describe("agent creation", () => {
     expect(requests).toEqual([]);
   });
   it("rejects a removed setup job before a request", async () => {
-    const run = await cli(["--setup-job", "blank", "--json"]);
+    const run = await cli(["--setup-job", "store", "--json"]);
     expect(run.code).toBe(2);
     expect(requests).toEqual([]);
   });

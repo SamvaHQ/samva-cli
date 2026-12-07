@@ -10,64 +10,6 @@ import { runCli } from "./support/run-cli";
 const id = "jrny_7q2xk9mvt4znw8rh";
 const namespaceId = "ns_7q2xk9mvt4znw8rh";
 const AT = "2026-10-13T00:00:00.000Z";
-const recipeCatalogPath = "/v1/integrations/catalog/recipes";
-const recipeReadinessPath = `${recipeCatalogPath}/post-delivery-check-in/readiness`;
-const setupId = "2ba59ac9-2673-49fd-a67a-2579d98429b7";
-const setupActivatePath = `${recipeCatalogPath}/post-delivery-check-in/setups/${setupId}/activate`;
-const activation = {
-  revision: "c21d852b-a28c-4ef8-abee-5ddb94a754d7",
-  selection: { channel: "email", publicationId: "tpub_aaaaaaaaaaaaaaaa" },
-};
-const activated = {
-  setup: {
-    id: setupId,
-    revision: "0c0df2a3-18e0-45cf-8e5b-ae5f87fb99c5",
-    references: { ...activation.selection, journeyId: id },
-    updatedAt: AT,
-  },
-  journey: { id, status: "active", publishedVersion: 1 },
-};
-const catalog = {
-  recipes: [
-    {
-      id: "post-delivery-check-in",
-      title: "Post-delivery check-in",
-      trigger: "shopify.order_delivered",
-      stopEvent: "shopify.refund_created",
-      waitDays: 3,
-      channels: ["email", "whatsapp"],
-    },
-  ],
-  events: [],
-};
-const readiness = {
-  ready: false,
-  channel: "whatsapp",
-  availability: { plan: "denied" },
-  shopify: null,
-  publication: null,
-  email: null,
-  whatsapp: null,
-  reply: null,
-};
-const inputIssue = "Delivered order: storeName: is required";
-const emailReadiness = {
-  ready: false,
-  channel: "email",
-  availability: { plan: "granted" },
-  shopify: null,
-  publication: {
-    id: "tpub_aaaaaaaaaaaaaaaa",
-    templateId: "tmpl_aaaaaaaaaaaaaaaa",
-    inputIssues: [
-      inputIssue,
-      "Ask the template assistant to read these from the order event or write fixed text.",
-    ],
-  },
-  email: null,
-  whatsapp: null,
-  reply: null,
-};
 const definition = {
   trigger: { type: "contact.created" },
   rootNodeId: "done",
@@ -117,10 +59,6 @@ beforeEach(async () => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(body));
     };
-    if (url.pathname === setupActivatePath && req.method === "POST") return reply(200, activated);
-    if (url.pathname === recipeCatalogPath && req.method === "GET") return reply(200, catalog);
-    if (url.pathname === recipeReadinessPath && req.method === "GET")
-      return reply(200, url.searchParams.get("channel") === "email" ? emailReadiness : readiness);
     if (url.pathname === `/v1/journeys/${id}/publish`)
       return source.includes("stale")
         ? reply(409, { _tag: "ConflictError", message: "Revision is stale", resource: "Journey" })
@@ -174,105 +112,6 @@ describe("journeys CLI HTTP boundary", () => {
     ).toEqual([["GET", "/v1/journeys", namespaceId]]);
   });
 
-  it("activates the exact reviewed setup revision and send selection", async () => {
-    const result = await cli([
-      "journeys",
-      "recipe-setups",
-      "activate",
-      setupId,
-      "--data",
-      JSON.stringify(activation),
-      "--json",
-    ]);
-    expect(result.code).toBe(0);
-    expect(result.stderr).toBe("");
-    expect(JSON.parse(result.stdout)).toMatchObject({
-      command: "journeys.recipe-setups.activate",
-      data: activated,
-    });
-    expect(requests.map(({ method, url, body }) => [method, url.pathname, body])).toEqual([
-      ["POST", setupActivatePath, activation],
-    ]);
-  });
-  it("reads the Shopify recipe catalog without requiring a configured journey", async () => {
-    const result = await cli(["journeys", "recipes", "--json"]);
-    expect(result.code).toBe(0);
-    expect(result.stderr).toBe("");
-    expect(JSON.parse(result.stdout)).toMatchObject({ command: "journeys.recipes", data: catalog });
-    expect(
-      requests.map(({ method, url, body }) => [method, url.pathname, url.search, body]),
-    ).toEqual([["GET", recipeCatalogPath, "", null]]);
-  });
-
-  it("checks readiness for the selected WhatsApp resources and returns the blocked state", async () => {
-    const result = await cli([
-      "journeys",
-      "readiness",
-      "--channel",
-      "whatsapp",
-      "--publication-id",
-      "tpub_aaaaaaaaaaaaaaaa",
-      "--whatsapp-account-id",
-      "waba_aaaaaaaaaaaaaaaa",
-      "--registration-id",
-      "treg_aaaaaaaaaaaaaaaa",
-      "--json",
-    ]);
-    expect(result.code).toBe(0);
-    expect(result.stderr).toBe("");
-    expect(JSON.parse(result.stdout)).toMatchObject({
-      command: "journeys.readiness",
-      data: readiness,
-    });
-    expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({ method: "GET", body: null });
-    expect(requests[0]?.url.pathname).toBe(recipeReadinessPath);
-    expect(Object.fromEntries(requests[0]?.url.searchParams ?? [])).toEqual({
-      channel: "whatsapp",
-      publicationId: "tpub_aaaaaaaaaaaaaaaa",
-      whatsappAccountId: "waba_aaaaaaaaaaaaaaaa",
-      registrationId: "treg_aaaaaaaaaaaaaaaa",
-    });
-  });
-
-  it("names the publication's input issues in human output and keeps them in JSON", async () => {
-    const args = ["journeys", "readiness", "--channel", "email"];
-    const human = await cli([...args, "--publication-id", "tpub_aaaaaaaaaaaaaaaa"]);
-    expect(human.code).toBe(0);
-    expect(human.stdout).toContain("Publication input issues:");
-    expect(human.stdout).toContain(`  - ${inputIssue}`);
-    expect(human.stdout).toContain("Ask the template assistant to read these");
-
-    const json = await cli([...args, "--json"]);
-    expect(json.code).toBe(0);
-    expect(JSON.parse(json.stdout)).toMatchObject({
-      command: "journeys.readiness",
-      data: emailReadiness,
-    });
-  });
-
-  it("documents readiness flags and refuses an invalid channel before any request", async () => {
-    const help = await cli(["journeys", "readiness", "--help"]);
-    expect(help.code).toBe(0);
-    expect(help.stdout).toContain("--mailbox-endpoint-id");
-    expect(help.stdout).toContain("samva journeys readiness --channel whatsapp --json");
-
-    const refused = await cli(["journeys", "readiness", "--channel", "sms", "--json"]);
-    expect(refused.code).not.toBe(0);
-    expect(refused.stdout).toBe("");
-    expect(requests).toEqual([]);
-  });
-
-  it.each([
-    ["{", "--data must be valid JSON"],
-    ["{}", "Invalid recipe --data"],
-  ])("rejects recipe preview data %s before making a request", async (data, message) => {
-    const result = await cli(["journeys", "recipe-preview", "--data", data, "--json"]);
-    expect(result.code).toBe(2);
-    expect(result.stderr).toContain(message);
-    expect(requests).toEqual([]);
-  });
-
   it.each(["inline", "file", "stdin"])("creates a journey from %s definition", async (mode) => {
     const file = join(configHome, "journey.json");
     await writeFile(file, JSON.stringify(definition));
@@ -323,11 +162,11 @@ describe("journeys CLI HTTP boundary", () => {
     expect(requests).toEqual([]);
   });
 
-  it("validates order enrollment and immutable event bindings offline", async () => {
+  it("validates event-property enrollment and immutable event bindings offline", async () => {
     const orderDefinition = {
-      trigger: { type: "event", eventName: "shopify.order_delivered" },
-      enrollment: { type: "shopify_order", shop: "preview.myshopify.com" },
-      goal: { eventName: "shopify.refund_created" },
+      trigger: { type: "event", eventName: "commerce.order_delivered" },
+      enrollment: { type: "event_property", property: "order.id" },
+      goal: { eventName: "commerce.refund_created" },
       rootNodeId: "send",
       nodes: {
         send: {
@@ -360,21 +199,6 @@ describe("journeys CLI HTTP boundary", () => {
       data: { request: { definition: orderDefinition } },
     });
     expect(requests).toEqual([]);
-    orderDefinition.nodes.send.config.eventBindings.order = "order.unknown";
-    const invalid = await runCli(
-      [
-        "journeys",
-        "create",
-        "--name",
-        "Order",
-        "--definition",
-        JSON.stringify(orderDefinition),
-        "--dry-run",
-      ],
-      { configHome },
-    );
-    expect(invalid.code).toBe(2);
-    expect(invalid.stderr).toContain("Unknown Shopify event property");
   });
 
   it("refuses a definition that is not JSON before requesting", async () => {
@@ -412,18 +236,9 @@ describe("journeys CLI HTTP boundary", () => {
       "WhatsApp event bindings require an event trigger",
     ],
     [
-      "order enrollment with a contact trigger",
-      { ...definition, enrollment: { type: "shopify_order", shop: "preview.myshopify.com" } },
-      "shopify_order enrollment requires a Shopify order event trigger",
-    ],
-    [
-      "order enrollment with a checkout trigger",
-      {
-        ...definition,
-        trigger: { type: "event", eventName: "shopify.checkout_started" },
-        enrollment: { type: "shopify_order", shop: "preview.myshopify.com" },
-      },
-      "shopify_order enrollment requires a Shopify order event trigger",
+      "event-property enrollment with a contact trigger",
+      { ...definition, enrollment: { type: "event_property", property: "order.id" } },
+      "event_property enrollment requires a custom event trigger",
     ],
     [
       "an unreachable node",
