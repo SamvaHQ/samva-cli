@@ -1,3 +1,9 @@
+## @samva/cli@0.52.1
+
+### Refresh the CLI template parser
+
+Update the parser bundled with CLI template commands.
+
 ## @samva/cli@0.52.0
 
 ### Remove the Shopify integration and post-delivery check-in recipe
