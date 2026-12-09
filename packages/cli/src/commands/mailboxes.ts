@@ -59,6 +59,7 @@ import {
 import { jsonFlag, printFields, printJson } from "../lib/output";
 import { previewMailboxDraft, saveMailboxDraft } from "./mailboxes-draft";
 import { mailboxesEventsCommand } from "./mailboxes-events";
+import { mailboxesFiltersCommand } from "./mailboxes-filters";
 import { mailboxesImportCommand, mailboxesImportStatusCommand } from "./mailboxes-import";
 import { mailboxesReadCommand } from "./mailboxes-read";
 
@@ -1812,6 +1813,7 @@ export const mailboxesCommand = Command.make("mailboxes").pipe(
         needsYou,
         threadUpdate,
         mailboxesEventsCommand,
+        mailboxesFiltersCommand,
       ],
     },
     {

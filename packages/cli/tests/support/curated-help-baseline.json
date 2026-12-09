@@ -117,6 +117,7 @@
   "mailboxes endpoints remove": "061f5420ca70b6263700ee94b1fb976c7cbcdad99f7b40dc16b903154cb5f73c",
   "mailboxes endpoints update": "9aa8d9a1c8c6156400cdf1f027dde9b7f79fceec73baf386243e2c7debdbbbae",
   "mailboxes events": "9ff5d8c7c8d88ee059561cdc7fb739b4df93fb5d3d28ada099f87279e5f41bdf",
+  "mailboxes filters draft": "c375f09c1b7d0131dc37507b268fae8f6da2aa0e00c221133f08570ff4820f7d",
   "mailboxes get": "475fa6f50112d50cb6207d6d6687f1149bec09cd6274e79311ce2598980170e3",
   "mailboxes import": "3a01f5e6c2a2484451c084f2e7645c5e92e190c355d8a0400678a1ce5dee9cc7",
   "mailboxes import-status": "b279aa251c34180cee3f77fed06ee88dd2ec6c98718c58a01f55e5a4c4d94c78",

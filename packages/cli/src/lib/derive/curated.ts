@@ -13,7 +13,7 @@ import type { DerivedRequest } from "./client";
 import { renderDerived, renderHuman } from "./render";
 
 /** Distinguish registered operation commands from command-local workflows. */
-export const OperationCommand = Context.Reference<boolean>("@samva/cli/OperationCommand", {
+const OperationCommand = Context.Reference<boolean>("@samva/cli/OperationCommand", {
   defaultValue: () => false,
 });
 

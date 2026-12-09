@@ -235,6 +235,7 @@ export const curatedOverrides: Readonly<Record<string, string>> = {
   "mailboxes.approveAction": "mailboxes actions approve",
   "mailboxes.denyAction": "mailboxes actions deny",
   "mailboxes.listEvents": "mailboxes events",
+  "mailboxes.draftFilter": "mailboxes filters draft",
   "mailboxes.createImportUpload": "mailboxes import",
   "mailboxes.signImportUploadParts": "mailboxes import",
   "mailboxes.completeImportUpload": "mailboxes import",

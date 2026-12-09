@@ -16,6 +16,16 @@ const groupPaths: Readonly<Record<string, ReadonlyArray<string>>> = {
 
 const nameOverrides: Readonly<Record<string, ReadonlyArray<string>>> = {
   "templateRegistrations.list": ["whatsapp", "templates", "registrations"],
+  "mailboxes.listFilters": ["mailboxes", "filters", "list"],
+  "mailboxes.createFilter": ["mailboxes", "filters", "create"],
+  "mailboxes.updateFilter": ["mailboxes", "filters", "update"],
+  "mailboxes.deleteFilter": ["mailboxes", "filters", "delete"],
+  "mailboxes.reorderFilters": ["mailboxes", "filters", "reorder"],
+  "mailboxes.previewFilter": ["mailboxes", "filters", "preview"],
+  "mailboxes.applyFilter": ["mailboxes", "filters", "apply"],
+  "mailboxes.getFilterRun": ["mailboxes", "filters", "run"],
+  "mailboxes.listThreadFilterApplications": ["mailboxes", "filters", "applications"],
+  "mailboxes.undoFilterRun": ["mailboxes", "filters", "undo"],
 };
 
 export const operationCommandPath = (operation: PublicOperation): ReadonlyArray<string> => {

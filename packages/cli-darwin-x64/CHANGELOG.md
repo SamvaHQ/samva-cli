@@ -1,3 +1,12 @@
+## @samva/cli-darwin-x64@0.52.2
+
+### Draft and apply Mail filters
+
+Use the TypeScript SDK's mailbox filter methods or `samva mailboxes filters` to draft
+a rule from example conversations, preview what it matches, and save it. Apply a
+saved filter to existing email, check the run's progress, or undo its changes. List a
+conversation's filter applications to see what a reader's filters did to it.
+
 ## @samva/cli-darwin-x64@0.52.1
 
 ### Refresh the CLI template parser
