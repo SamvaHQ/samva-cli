@@ -19,7 +19,7 @@ const link = (overrides: Partial<WireSetupLink> = {}): WireSetupLink => ({
   redirectUrl: null,
   metadata: { customer: "acme" },
   expiresAt: "2026-10-24T00:00:00.000Z",
-  businessAccountId: null,
+  numberId: null,
   completedAt: null,
   revokedAt: null,
   createdAt: "2026-10-17T00:00:00.000Z",

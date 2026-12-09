@@ -119,7 +119,7 @@ export const setupLinkFields = (link: WireSetupLink): ReadonlyArray<readonly [st
   ["Status", link.status],
   ["Expires", link.expiresAt],
   ["Redirect URL", link.redirectUrl],
-  ["Business account", link.businessAccountId],
+  ["Connected number", link.numberId],
   ["Completed", link.completedAt],
   ["Revoked", link.revokedAt],
   ["Created", link.createdAt],

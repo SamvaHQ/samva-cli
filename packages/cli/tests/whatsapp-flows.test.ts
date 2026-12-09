@@ -36,7 +36,7 @@ const registration = (overrides: Partial<WireFlowRegistration> = {}): WireFlowRe
   flowId: "waflow_2eqcmea000000000",
   versionId: "waflowv_2eqcmea000000000",
   versionNumber: 2,
-  wabaId: "1234567890",
+  accountId: "waacct_aaaaaaaaaaaaaaaa",
   providerFlowId: "9876543210",
   name: "appointment v2",
   status: "draft",
@@ -74,7 +74,7 @@ describe("endpoint paths and payloads", () => {
       url: "https://example.com/flows",
     });
     expect(rotateEncryptionKeyPayload(undefined)).toEqual({});
-    expect(rotateEncryptionKeyPayload("waba_a")).toEqual({ businessAccountId: "waba_a" });
+    expect(rotateEncryptionKeyPayload("wanum_a")).toEqual({ numberId: "wanum_a" });
   });
 });
 
@@ -157,12 +157,12 @@ describe("endpoint output", () => {
     ]);
     expect(
       flowEncryptionKeyFields({
-        wabaId: "1234567890",
+        accountId: "waacct_aaaaaaaaaaaaaaaa",
         publicKey: "-----BEGIN PUBLIC KEY-----",
-        phoneNumberIds: ["111", "222"],
+        numberIds: ["wanum_aaaaaaaaaaaaaaaa", "wanum_bbbbbbbbbbbbbbbb"],
         createdAt: "2026-10-18T00:00:00.000Z",
       }),
-    ).toContainEqual(["Numbers updated", "111, 222"]);
+    ).toContainEqual(["Numbers updated", "wanum_aaaaaaaaaaaaaaaa, wanum_bbbbbbbbbbbbbbbb"]);
   });
 });
 
@@ -177,7 +177,9 @@ describe("payloads", () => {
 
   it("names the business account only when given", () => {
     expect(registerFlowPayload(undefined)).toEqual({});
-    expect(registerFlowPayload("1234567890")).toEqual({ businessAccountId: "1234567890" });
+    expect(registerFlowPayload("waacct_aaaaaaaaaaaaaaaa")).toEqual({
+      numberId: "waacct_aaaaaaaaaaaaaaaa",
+    });
   });
 });
 

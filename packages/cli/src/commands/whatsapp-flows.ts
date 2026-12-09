@@ -33,7 +33,7 @@ import { firstProjectTemplate, gitConfig, runGit } from "./templates/project";
  * Flows, the multi-screen forms a customer fills in inside WhatsApp.
  *
  * A flow's file is `flows/<handle>.json` in a template project. `publish` records one commit of
- * that file as the flow's next version, and `register` creates that version as a Meta flow and
+ * that file as the flow's next version, and `register` creates that version as a WhatsApp flow and
  * publishes it.
  */
 
@@ -71,28 +71,28 @@ export const createFlowPayload = (
   categories: ReadonlyArray<string>,
 ) => ({ projectId, handle, categories });
 
-/** The register payload: the business account only when named. */
-export const registerFlowPayload = (businessAccountId: string | undefined) =>
-  businessAccountId === undefined ? {} : { businessAccountId };
+/** The register payload: the account only when named. */
+export const registerFlowPayload = (numberId: string | undefined) =>
+  numberId === undefined ? {} : { numberId };
 
-/** The path that rotates a business account's flow encryption key. */
+/** The path that rotates a account's flow encryption key. */
 export const ENCRYPTION_KEY_ROTATE_PATH = "/v1/whatsapp/flows/encryption-key/rotate";
 
 /** The set-endpoint payload. */
 export const setEndpointPayload = (url: string) => ({ url });
 
-/** The rotate-key payload: the business account only when named. */
-export const rotateEncryptionKeyPayload = (businessAccountId: string | undefined) =>
-  businessAccountId === undefined ? {} : { businessAccountId };
+/** The rotate-key payload: the account only when named. */
+export const rotateEncryptionKeyPayload = (numberId: string | undefined) =>
+  numberId === undefined ? {} : { numberId };
 
 const FLOW_NEXT: Readonly<Record<string, string>> = {
   ConflictError:
     "A flow handle is unique in the organization; pick another. When recording a version, the workspace moved or the commit is not on the project's default branch: push it and retry. When registering, record a version first with `samva whatsapp flows publish`.",
   ValidationError:
-    "Read the reason in the message: the flow file at the commit is not Flow JSON Samva sends, or Meta's validator refused the version. Fix `flows/<handle>.json`, publish it again, then register. If no WhatsApp number is connected, connect one in the dashboard first.",
-  WhatsAppChannelError: "Meta could not be reached or refused the request. Retry shortly.",
+    "Read the reason in the message: the flow file at the commit is not Flow JSON Samva sends, or WhatsApp's validator refused the version. Fix `flows/<handle>.json`, publish it again, then register. If no WhatsApp number is connected, connect one in the dashboard first.",
+  WhatsAppChannelError: "WhatsApp could not be reached or refused the request. Retry shortly.",
   CredentialsError:
-    "The WhatsApp credentials need attention. Reconnect the business account in the dashboard, then retry.",
+    "The WhatsApp credentials need attention. Reconnect the account in the dashboard, then retry.",
   ResourceNotFoundError:
     "Check the ids: `samva whatsapp flows list` shows flows, and `samva templates list` shows template projects.",
 };
@@ -147,15 +147,15 @@ export const flowFields = (flow: WireFlow): ReadonlyArray<readonly [string, unkn
   ["Created", flow.createdAt],
 ];
 
-/** The labelled lines one registration prints, then each reason Meta's validator gave. */
+/** The labelled lines one registration prints, then each reason WhatsApp's validator gave. */
 export const flowRegistrationFields = (
   registration: WireFlowRegistration,
 ): ReadonlyArray<readonly [string, unknown]> => [
   ["Registration ID", registration.id],
   ["Flow ID", registration.flowId],
   ["Version", `v${String(registration.versionNumber)}`],
-  ["Business account", registration.wabaId],
-  ["Meta flow ID", registration.providerFlowId ?? "not created yet"],
+  ["Account ID", registration.accountId],
+  ["WhatsApp flow ID", registration.providerFlowId ?? "not created yet"],
   ["Name", registration.name],
   ["Status", registration.status],
   ["Published", registration.publishedAt],
@@ -192,8 +192,8 @@ export const flowEndpointFields = (
 export const flowEncryptionKeyFields = (
   key: WireFlowEncryptionKey,
 ): ReadonlyArray<readonly [string, unknown]> => [
-  ["Business account", key.wabaId],
-  ["Numbers updated", key.phoneNumberIds.join(", ")],
+  ["Account ID", key.accountId],
+  ["Numbers updated", key.numberIds.join(", ")],
   ["Created", key.createdAt],
 ];
 
@@ -276,7 +276,7 @@ const create = deriveOverride(
     ),
     category: Flag.Literals("category", WHATSAPP_FLOW_CATEGORY_VALUES).pipe(
       Flag.withDescription(
-        `Meta flow category (repeatable): ${WHATSAPP_FLOW_CATEGORY_VALUES.join(", ")}`,
+        `WhatsApp flow category (repeatable): ${WHATSAPP_FLOW_CATEGORY_VALUES.join(", ")}`,
       ),
       Flag.atLeast(1),
     ),
@@ -431,7 +431,7 @@ const publish = Command.make("publish", {
         if (json) return yield* printJson(version);
         yield* Effect.logInfo("Flow version recorded.\n");
         yield* printFields(flowVersionFields(version));
-        yield* Console.log(`\nRegister it with Meta: samva whatsapp flows register ${flow.id}`);
+        yield* Console.log(`\nRegister it with WhatsApp: samva whatsapp flows register ${flow.id}`);
       }),
     ),
   ),
@@ -443,7 +443,7 @@ const register = deriveOverride(
     id: flowIdArgument,
     number: Flag.String("number").pipe(
       Flag.withDescription(
-        "Samva id (waba_…) of the connected number whose business account the flow registers on; the default number's when omitted",
+        "Samva id (wanum_…) of the connected number whose account the flow registers on; the default number's when omitted",
       ),
       Flag.optional,
     ),
@@ -452,7 +452,7 @@ const register = deriveOverride(
   {
     mapInput: ({ id, number }) => ({
       id,
-      ...(Option.isSome(number) ? { businessAccountId: number.value } : {}),
+      ...(Option.isSome(number) ? { numberId: number.value } : {}),
     }),
     call: (request) => WhatsAppFlows.register(request),
     failure: flowError("register the flow"),
@@ -464,16 +464,16 @@ const register = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Create the flow's current version as a Meta flow and publish it. Meta never changes a published flow, so each version registers as its own Meta flow.",
+    "Create the flow's current version as a WhatsApp flow and publish it. WhatsApp never changes a published flow, so each version registers as its own WhatsApp flow.",
   ),
   Command.withExamples([
     {
       command: "samva whatsapp flows register waflow_abc123",
-      description: "Register on the default number's business account",
+      description: "Register on the default number's account",
     },
     {
-      command: "samva whatsapp flows register waflow_abc123 --number waba_k9mvt4znw8rh7q2x",
-      description: "Register on the business account of a specific connected number",
+      command: "samva whatsapp flows register waflow_abc123 --number wanum_k9mvt4znw8rh7q2x",
+      description: "Register on the account of a specific connected number",
     },
   ]),
 );
@@ -501,12 +501,12 @@ const registrations = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "List the Meta flows a flow's versions registered as, newest version first, with each status",
+    "List the WhatsApp flows a flow's versions registered as, newest version first, with each status",
   ),
   Command.withExamples([
     {
       command: "samva whatsapp flows registrations waflow_abc123 --json",
-      description: "Read each registration's status and Meta's validation findings",
+      description: "Read each registration's status and WhatsApp's validation findings",
     },
   ]),
 );
@@ -604,7 +604,7 @@ const encryptionKeyRotate = deriveOverride(
   {
     number: Flag.String("number").pipe(
       Flag.withDescription(
-        "Samva id (waba_…) of the connected number whose business account rotates; the default number's when omitted",
+        "Samva id (wanum_…) of the connected number whose account rotates; the default number's when omitted",
       ),
       Flag.optional,
     ),
@@ -612,7 +612,7 @@ const encryptionKeyRotate = deriveOverride(
   },
   {
     mapInput: ({ number }) => ({
-      ...(Option.isSome(number) ? { businessAccountId: number.value } : {}),
+      ...(Option.isSome(number) ? { numberId: number.value } : {}),
     }),
     call: (request) => WhatsAppFlows.rotateEncryptionKey(request),
     failure: flowError("rotate the flow encryption key"),
@@ -624,22 +624,22 @@ const encryptionKeyRotate = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Replace the key Meta encrypts a business account's flow requests with. Samva holds the private half and uploads the public key to each of the account's numbers; the retired key keeps working for 24 hours.",
+    "Replace the key WhatsApp uses to encrypt an account's flow requests. Samva holds the private half and uploads the public key to each of the account's numbers; the retired key keeps working for 24 hours.",
   ),
   Command.withExamples([
     {
       command: "samva whatsapp flows encryption-key rotate",
-      description: "Rotate the default number's business account key",
+      description: "Rotate the default number's account key",
     },
     {
-      command: "samva whatsapp flows encryption-key rotate --number waba_k9mvt4znw8rh7q2x --json",
-      description: "Rotate a specific business account's key and read the result as JSON",
+      command: "samva whatsapp flows encryption-key rotate --number wanum_k9mvt4znw8rh7q2x --json",
+      description: "Rotate a specific account's key and read the result as JSON",
     },
   ]),
 );
 
 const encryptionKey = Command.make("encryption-key").pipe(
-  Command.withDescription("Manage the key Meta encrypts a business account's flow requests with"),
+  Command.withDescription("Manage the key WhatsApp uses to encrypt an account's flow requests"),
   Command.withSubcommands([encryptionKeyRotate]),
 );
 

@@ -100,7 +100,7 @@ export interface WhatsAppBroadcastInput {
   readonly topicId: string;
   readonly data: Readonly<Record<string, string>>;
   readonly bindings: Readonly<Record<string, WhatsAppBinding>>;
-  readonly businessAccountId: string | undefined;
+  readonly numberId: string | undefined;
   readonly includeTags: ReadonlyArray<string>;
   readonly excludeTags: ReadonlyArray<string>;
   readonly groupIds: ReadonlyArray<string>;
@@ -119,9 +119,7 @@ export const whatsappBroadcastPayload = (input: WhatsAppBroadcastInput) => ({
       template: input.template,
       ...(Object.keys(input.data).length === 0 ? {} : { templateData: input.data }),
       ...(Object.keys(input.bindings).length === 0 ? {} : { bindings: input.bindings }),
-      ...(input.businessAccountId === undefined
-        ? {}
-        : { businessAccountId: input.businessAccountId }),
+      ...(input.numberId === undefined ? {} : { numberId: input.numberId }),
     },
   },
   audience: {
@@ -248,7 +246,7 @@ const create = Command.make("create", {
   data: list("data", "Literal parameter value every recipient gets: param=value (repeatable)"),
   from: Flag.String("from").pipe(
     Flag.withDescription(
-      "Business account that sends (waba_…); the default number's account when omitted",
+      "Connected number that sends (wanum_…). Uses the default number when omitted",
     ),
     Flag.optional,
   ),
@@ -309,7 +307,7 @@ const create = Command.make("create", {
         topicId: input.topicId,
         data: yield* parseLiteralData(input.data),
         bindings: yield* parseBindings(input.bind),
-        businessAccountId: Option.getOrUndefined(input.from),
+        numberId: Option.getOrUndefined(input.from),
         includeTags,
         excludeTags,
         groupIds,
@@ -384,7 +382,7 @@ const run = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Schedule a run of a WhatsApp broadcast. Meta sets the messaging limit per business portfolio, and every number in the portfolio shares it. A run sends only what the limit has room for and resumes itself with the rest, sooner if Meta raises the limit; a large audience prints a warning. Read progress, including why recipients were skipped or are waiting, with `samva campaigns runs get`.",
+    "Schedule a run of a WhatsApp broadcast. WhatsApp sets the messaging limit per business portfolio, and every number in the portfolio shares it. A run sends only what the limit has room for and resumes itself with the rest, sooner if WhatsApp raises the limit; a large audience prints a warning. Read progress, including why recipients were skipped or are waiting, with `samva campaigns runs get`.",
   ),
   Command.withExamples([
     { command: "samva whatsapp broadcasts run camp_abc123", description: "Send now" },
@@ -494,7 +492,7 @@ export const templatesStats = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Sent, delivered, read, and failed counts and Meta's estimated cost for each WhatsApp template, split by what sent it: a campaign, a journey step, or a direct send",
+    "Sent, delivered, read, and failed counts and the estimated delivery cost for each WhatsApp template, split by what sent it: a campaign, a journey step, or a direct send",
   ),
   Command.withExamples([
     { command: "samva whatsapp templates stats", description: "Every template, all time" },

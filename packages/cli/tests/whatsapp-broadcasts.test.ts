@@ -60,7 +60,7 @@ describe("whatsappBroadcastPayload", () => {
     topicId: "tpc_1",
     data: {},
     bindings: {},
-    businessAccountId: undefined,
+    numberId: undefined,
     includeTags: [],
     excludeTags: [],
     groupIds: [],
@@ -72,7 +72,7 @@ describe("whatsappBroadcastPayload", () => {
       ...base,
       data: { offer: "SAVE10" },
       bindings: { name: { contact: "firstName" } },
-      businessAccountId: "waba_1",
+      numberId: "wanum_1",
       includeTags: ["customers"],
       groupIds: ["cgrp_1"],
     });
@@ -85,7 +85,7 @@ describe("whatsappBroadcastPayload", () => {
           template: "restock",
           templateData: { offer: "SAVE10" },
           bindings: { name: { contact: "firstName" } },
-          businessAccountId: "waba_1",
+          numberId: "wanum_1",
         },
       },
       audience: {

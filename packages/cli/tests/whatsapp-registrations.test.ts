@@ -20,7 +20,7 @@ const registration = (overrides: Partial<WireRegistration> = {}): WireRegistrati
   templateId: "tmpl_2eqcmea000000000",
   publicationId: "tpub_2eqcmea000000000",
   templateChannelVariantId: "tvar_2eqcmea000000000",
-  target: { provider: "whatsapp", wabaId: "1234567890" },
+  target: { provider: "whatsapp", accountId: "waacct_aaaaaaaaaaaaaaaa" },
   name: "order_shipped",
   language: "en_US",
   status: "submitted",
@@ -46,9 +46,9 @@ describe("registrationsPath", () => {
 describe("submitRegistrationPayload", () => {
   it("names WhatsApp and the business account only when given", () => {
     expect(submitRegistrationPayload(undefined)).toEqual({ provider: "whatsapp" });
-    expect(submitRegistrationPayload("waba_x")).toEqual({
+    expect(submitRegistrationPayload("wanum_x")).toEqual({
       provider: "whatsapp",
-      businessAccountId: "waba_x",
+      numberId: "wanum_x",
     });
   });
 });
@@ -80,14 +80,14 @@ it("sends all reviewed registration values and refuses a partial approval locall
     expect(incomplete.code).toBe(2);
     expect(requests).toEqual([]);
 
-    const businessAccountId = "waba_2eqcmea000000000";
+    const numberId = "wanum_2eqcmea000000000";
     const submittedResult = await cli([
       "--publication",
       submitted.publicationId,
-      "--business-account",
-      businessAccountId,
-      "--waba-id",
-      "1234567890",
+      "--number",
+      numberId,
+      "--account-id",
+      "waacct_aaaaaaaaaaaaaaaa",
       "--workspace-revision",
       "12",
     ]);
@@ -100,8 +100,8 @@ it("sends all reviewed registration values and refuses a partial approval locall
           provider: "whatsapp",
           approval: {
             publicationId: submitted.publicationId,
-            businessAccountId,
-            expectedWabaId: "1234567890",
+            numberId,
+            expectedAccountId: "waacct_aaaaaaaaaaaaaaaa",
             expectedWorkspaceRevision: "12",
           },
         },
@@ -114,7 +114,7 @@ it("sends all reviewed registration values and refuses a partial approval locall
 });
 
 describe("registrationFields", () => {
-  it("leads with identity and status and carries Meta's reason", () => {
+  it("leads with identity and status and carries WhatsApp's reason", () => {
     const fields = registrationFields(registration({ status: "rejected", reason: "Bad variable" }));
     expect(fields.slice(0, 4).map(([label]) => label)).toEqual([
       "Registration ID",
@@ -123,7 +123,7 @@ describe("registrationFields", () => {
       "Status",
     ]);
     expect(fields).toContainEqual(["Reason", "Bad variable"]);
-    expect(fields).toContainEqual(["Business account", "1234567890"]);
+    expect(fields).toContainEqual(["Account ID", "waacct_aaaaaaaaaaaaaaaa"]);
   });
 
   it("marks a released registration as historical", () => {
@@ -164,13 +164,13 @@ describe("registrationSummary", () => {
 });
 
 describe("registrationError", () => {
-  it("keeps Meta's reason and names the recovery step", () => {
+  it("keeps WhatsApp's reason and names the recovery step", () => {
     const error = registrationError("submit the template registration")({
       _tag: "ValidationError",
       message: "Meta refused the template: body has too many variables.",
     });
     expect(error.message).toBe("Meta refused the template: body has too many variables.");
-    expect(error.api?.next).toContain("Meta's reason");
+    expect(error.api?.next).toContain("WhatsApp's reason");
   });
 
   it("explains an unpublished or in-review template", () => {

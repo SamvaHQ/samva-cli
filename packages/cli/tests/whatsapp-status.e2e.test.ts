@@ -2,18 +2,28 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { type AddressInfo, createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 
 import { runCli } from "./support/run-cli";
 
-// Never called: puts the spawned entry in this file's import graph for `vitest --changed`.
-void (() => import("./whatsapp-status-runner.ts"));
-
-const runner = fileURLToPath(new URL("./whatsapp-status-runner.ts", import.meta.url));
-const account = {
-  id: "waba_test",
+const number = {
+  id: "wanum_aaaaaaaaaaaaaaaa",
+  accountId: "waacct_aaaaaaaaaaaaaaaa",
+  organizationId: "org_aaaaaaaaaaaaaaaa",
+  namespaceId: null,
+  phoneNumberId: "test-phone",
+  tokenExpiresAt: null,
+  webhookUrl: null,
+  businessPortfolioId: null,
+  businessAppConnectedAt: null,
+  businessAppDisconnectedAt: null,
+  businessAppDisconnectReason: null,
+  contactsSyncRequestedAt: null,
+  historySyncStatus: null,
+  historySyncProgress: null,
+  createdAt: "2026-11-30T09:00:00.000Z",
+  updatedAt: "2026-11-30T09:00:00.000Z",
   phoneNumber: "+14155550123",
   phoneNumberDisplay: "+1 415 555 0123",
   displayName: "Acme",
@@ -43,7 +53,7 @@ let origin: string;
 let server: ReturnType<typeof createServer>;
 
 beforeEach(async () => {
-  body = { items: [account], nextCursor: null };
+  body = { items: [number], nextCursor: null };
   status = 200;
   requests = [];
   configHome = await mkdtemp(join(tmpdir(), "samva-whatsapp-status-"));
@@ -61,16 +71,15 @@ afterEach(async () => {
   await rm(configHome, { recursive: true, force: true });
 });
 const run = (args: string[]) =>
-  runCli([runner, "whatsapp", ...args], {
-    executable: "bun",
+  runCli(["whatsapp", ...args], {
     configHome,
     env: { SAMVA_API_KEY: "samva_sk_test_status", SAMVA_API_URL: origin },
   });
 
 it("requires confirmation and releases a number to the nominated organization", async () => {
-  const accountId = "waba_aaaaaaaaaaaaaaaa";
+  const numberId = "wanum_aaaaaaaaaaaaaaaa";
   const targetOrganizationId = "org_bbbbbbbbbbbbbbbb";
-  const args = ["release", accountId, "--to-organization", targetOrganizationId];
+  const args = ["numbers", "release", numberId, "--to-organization", targetOrganizationId];
   const unconfirmed = await run(args);
   expect(unconfirmed.code).not.toBe(0);
   expect(requests).toEqual([]);
@@ -78,29 +87,40 @@ it("requires confirmation and releases a number to the nominated organization", 
   const released = await run([...args, "--yes"]);
   expect(released.code).toBe(0);
   expect(released.stdout).toContain(targetOrganizationId);
-  expect(requests).toEqual([`POST /v1/whatsapp/business-accounts/${accountId}/release`]);
+  expect(requests).toEqual([`POST /v1/whatsapp/numbers/${numberId}/release`]);
 });
 
-describe("WhatsApp status", () => {
+it("lists accounts separately from numbers", async () => {
+  body = { items: [], nextCursor: null };
+  const result = await run(["accounts", "list", "--json"]);
+  expect(result.code, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    command: "whatsapp.accounts.list",
+    data: body,
+  });
+  expect(requests).toEqual(["GET /v1/whatsapp/accounts"]);
+});
+
+describe("WhatsApp number listing", () => {
   it("prints each number's status, default marker, tier, and quality", async () => {
     body = {
       items: [
-        account,
+        number,
         {
-          ...account,
-          id: "waba_other",
+          ...number,
+          id: "wanum_bbbbbbbbbbbbbbbb",
           phoneNumber: "+14155550124",
-          phoneNumberDisplay: undefined,
+          phoneNumberDisplay: "+1 415 555 0124",
           isDefault: false,
         },
       ],
       nextCursor: null,
     };
-    const result = await run(["status"]);
+    const result = await run(["numbers", "list"]);
     expect(result.code).toBe(0);
     for (const value of [
       "+1 415 555 0123",
-      "+14155550124",
+      "+1 415 555 0124",
       "Acme",
       "verified",
       "active",
@@ -113,53 +133,53 @@ describe("WhatsApp status", () => {
       "green",
     ])
       expect(result.stdout).toContain(value);
-    expect(requests).toEqual(["GET /v1/whatsapp/business-accounts?limit=20"]);
+    expect(requests).toEqual(["GET /v1/whatsapp/numbers?limit=20"]);
   });
   it("succeeds for an empty organization and gives a connection step", async () => {
     body = { items: [], nextCursor: null };
-    const result = await run(["status"]);
+    const result = await run(["numbers", "list"]);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("No WhatsApp numbers connected");
     expect(result.stdout).toContain("samva whatsapp setup-links create");
-    const json = await run(["status", "--json"]);
+    const json = await run(["numbers", "list", "--json"]);
     expect(json.code).toBe(0);
     expect(JSON.parse(json.stdout)).toEqual({
       schemaVersion: 1,
       type: "result",
-      command: "whatsapp.status",
+      command: "whatsapp.numbers.list",
       data: body,
     });
   });
-  it("returns the stable account projection as JSON", async () => {
+  it("returns the number page as JSON", async () => {
     body = {
-      items: [{ ...account, organizationId: "org_test", webhookUrl: "https://example.test" }],
+      items: [number],
       nextCursor: null,
     };
-    const result = await run(["status", "--json"]);
+    const result = await run(["numbers", "list", "--json"]);
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
       schemaVersion: 1,
       type: "result",
-      command: "whatsapp.status",
-      data: { items: [account], nextCursor: null },
+      command: "whatsapp.numbers.list",
+      data: { items: [number], nextCursor: null },
     });
   });
   it("passes the current cursor and prints the continuation", async () => {
     body = {
-      items: [account],
+      items: [number],
       nextCursor: "following",
     };
-    const result = await run(["status", "--cursor", "previous", "--limit", "1"]);
+    const result = await run(["numbers", "list", "--cursor", "previous", "--limit", "1"]);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Next cursor");
     expect(result.stdout).toContain("following");
-    expect(requests).toEqual(["GET /v1/whatsapp/business-accounts?limit=1&cursor=previous"]);
+    expect(requests).toEqual(["GET /v1/whatsapp/numbers?limit=1&cursor=previous"]);
   });
-  it("rejects a malformed account response", async () => {
+  it("rejects a malformed number response", async () => {
     body = { items: [{}], nextCursor: null };
-    const result = await run(["status", "--json"]);
+    const result = await run(["numbers", "list", "--json"]);
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("unreadable WhatsApp account list");
+    expect(result.stderr).toContain("Could not list WhatsApp numbers");
   });
 });
 

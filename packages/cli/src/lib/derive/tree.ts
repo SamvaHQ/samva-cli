@@ -15,6 +15,12 @@ const groupPaths: Readonly<Record<string, ReadonlyArray<string>>> = {
 };
 
 const nameOverrides: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "whatsapp.listAccounts": ["whatsapp", "accounts", "list"],
+  "whatsapp.getAccount": ["whatsapp", "accounts", "get"],
+  "whatsapp.getNumber": ["whatsapp", "numbers", "get"],
+  "whatsapp.updateNumber": ["whatsapp", "numbers", "update"],
+  "whatsapp.disconnectNumber": ["whatsapp", "numbers", "disconnect"],
+  "whatsapp.syncNumberStatus": ["whatsapp", "numbers", "sync"],
   "templateRegistrations.list": ["whatsapp", "templates", "registrations"],
   "mailboxes.listFilters": ["mailboxes", "filters", "list"],
   "mailboxes.createFilter": ["mailboxes", "filters", "create"],
@@ -26,6 +32,16 @@ const nameOverrides: Readonly<Record<string, ReadonlyArray<string>>> = {
   "mailboxes.getFilterRun": ["mailboxes", "filters", "run"],
   "mailboxes.listThreadFilterApplications": ["mailboxes", "filters", "applications"],
   "mailboxes.undoFilterRun": ["mailboxes", "filters", "undo"],
+  "mailboxes.turnOnFilter": ["mailboxes", "filters", "turn-on"],
+  "mailboxes.listFilterHealth": ["mailboxes", "filters", "health"],
+  "mailboxes.correctFilterApplication": ["mailboxes", "filters", "correct"],
+  "mailboxes.listFilterCatches": ["mailboxes", "filters", "caught"],
+  "mailboxes.listFilterSuggestions": ["mailboxes", "filters", "suggestions", "list"],
+  "mailboxes.proposeFilter": ["mailboxes", "filters", "suggestions", "propose"],
+  "mailboxes.acceptFilterSuggestion": ["mailboxes", "filters", "suggestions", "accept"],
+  "mailboxes.dismissFilterSuggestion": ["mailboxes", "filters", "suggestions", "dismiss"],
+  "mailboxes.previewGmailFilterImport": ["mailboxes", "filters", "gmail", "preview"],
+  "mailboxes.importGmailFilters": ["mailboxes", "filters", "gmail", "import"],
 };
 
 export const operationCommandPath = (operation: PublicOperation): ReadonlyArray<string> => {

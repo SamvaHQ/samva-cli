@@ -1,7 +1,8 @@
 /** Public operations already claimed by an existing command path. */
 export const curatedOverrides: Readonly<Record<string, string>> = {
-  "whatsapp.listBusinessAccounts": "whatsapp status",
-  "whatsapp.releaseBusinessAccount": "whatsapp release",
+  "whatsapp.listNumbers": "whatsapp numbers list",
+  "whatsapp.setDefaultNumber": "whatsapp numbers set-default",
+  "whatsapp.releaseNumber": "whatsapp numbers release",
   "whatsapp.getTemplateStats": "whatsapp templates stats",
   "templateRegistrations.submit": "whatsapp templates submit",
   "templateRegistrations.list": "whatsapp templates registrations",

@@ -25,7 +25,7 @@ describe("mailbox commands on phone channels", () => {
     addressDisplay: "+1 415 555 0123",
     displayName: null,
     default: true,
-    businessAccountId: "waba_1234567890123456",
+    numberId: "wanum_1234567890123456",
   };
   const whatsappMailbox = { ...mailbox, endpoints: [endpoint, whatsappEndpoint] };
   const chatMessage = {
@@ -45,7 +45,7 @@ describe("mailbox commands on phone channels", () => {
   };
   const body = () => mailboxState.requests[0]?.body;
 
-  it("adds a WhatsApp endpoint and prints its business account", async () => {
+  it("adds a WhatsApp endpoint and prints its number ID", async () => {
     const result = await run(
       ["endpoints", "add", mailboxId, "--channel", "whatsapp", "--address", "+14155550123"],
       whatsappMailbox,
@@ -55,7 +55,7 @@ describe("mailbox commands on phone channels", () => {
     assertRequest("POST", `/v1/mailboxes/${mailboxId}/endpoints`);
     expect(body()).toEqual({ channel: "whatsapp", address: "+14155550123" });
     expect(result.stdout).toContain("whatsapp: +1 415 555 0123");
-    expect(result.stdout).toContain("business account waba_1234567890123456");
+    expect(result.stdout).toContain("WhatsApp number wanum_1234567890123456");
     const line = result.stdout.split("\n").find((l) => l.includes("whatsapp:"));
     expect(line).not.toContain("domain");
   });

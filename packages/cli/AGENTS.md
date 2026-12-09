@@ -137,3 +137,5 @@ toolchain, so standalone `@samva/vite` stays independent of Samva authentication
 standalone callers supply their own resolver. The README owns resolution order and configuration.
 `samva brands pull` writes `.samva/brands/<slug>.json`, the offline snapshot; keep `.samva`
 gitignored.
+
+Use `samva whatsapp accounts list` to inspect managed accounts and `samva whatsapp numbers list` for connected senders.

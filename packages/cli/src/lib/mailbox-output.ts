@@ -181,7 +181,7 @@ const endpointLine = (endpoint: WireEndpoint) => {
       ? `${endpoint.source}; sending ${endpoint.sendingStatus}${endpoint.default ? "; default" : ""}; ID ${endpoint.id}; domain ${present(endpoint.domainId)}`
       : `${endpoint.default ? "default; " : ""}ID ${endpoint.id}; ${
           endpoint.channel === "whatsapp"
-            ? `business account ${endpoint.businessAccountId}`
+            ? `WhatsApp number ${endpoint.numberId}`
             : `phone number ${endpoint.phoneNumberId}`
         }`;
   const address = endpoint.channel === "email" ? endpoint.address : endpoint.addressDisplay;

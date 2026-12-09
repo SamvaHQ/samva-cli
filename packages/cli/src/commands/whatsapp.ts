@@ -1,12 +1,10 @@
-import { BusinessAccount } from "@samva/contracts/whatsapp/group";
 import {
   ContactId,
   ConversationId,
   OrganizationId,
-  WhatsAppBusinessAccountId,
+  WhatsAppNumberId,
 } from "@samva/core/shared/base";
 import { PhoneE164 } from "@samva/core/shared/common";
-import { CursorPage } from "@samva/core/shared/cursor";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -47,28 +45,8 @@ import { setupLinks } from "./whatsapp-setup-links";
 
 const E164 = /^\+[1-9]\d{6,14}$/;
 
-const WhatsAppAccountPage = CursorPage(
-  Schema.Struct({
-    id: Schema.String,
-    phoneNumber: Schema.String,
-    phoneNumberDisplay: Schema.optionalKey(Schema.String),
-    whatsappBusinessAccountId: Schema.optionalKey(Schema.String),
-    namespaceId: Schema.optionalKey(Schema.NullOr(Schema.String)),
-    displayName: Schema.String,
-    verificationStatus: Schema.String,
-    credentialStatus: Schema.String,
-    sendingLock: Schema.toEncoded(BusinessAccount.fields.sendingLock),
-    isDefault: Schema.Boolean,
-    isActive: Schema.Boolean,
-    releasedAt: Schema.optionalKey(Schema.String),
-    qualityRating: Schema.String,
-    messagingLimit: Schema.NullOr(Schema.String),
-    currentLimit: Schema.Finite,
-  }),
-);
-
-const status = deriveOverride(
-  "status",
+const numbersList = deriveOverride(
+  "list",
   {
     cursor: Flag.String("cursor").pipe(
       Flag.withDescription("Continuation from the previous page"),
@@ -90,25 +68,12 @@ const status = deriveOverride(
           });
         return { cursor: Option.getOrUndefined(cursor), limit };
       }),
-    connect: connectOperation(
-      ({ cursor, limit }: { readonly cursor?: string | undefined; readonly limit: number }) =>
-        Effect.gen(function* () {
-          const query = new URLSearchParams({ limit: String(limit) });
-          if (cursor !== undefined) query.set("cursor", cursor);
-          const body = yield* getAuthenticatedJson(`/v1/whatsapp/business-accounts?${query}`).pipe(
-            Effect.mapError((error) => toCliApiError("Could not read WhatsApp status", error)),
-          );
-          const result = yield* Schema.decodeUnknownEffect(WhatsAppAccountPage)(body).pipe(
-            Effect.mapError(
-              () =>
-                new SamvaCliError({
-                  message: "The API answered with an unreadable WhatsApp account list.",
-                }),
-            ),
-          );
-          return result;
-        }),
-    ),
+    call: (request) => WhatsApp.listNumbers(request),
+    failure: "Could not list WhatsApp numbers",
+    paginate: {
+      start: ({ cursor }) => cursor,
+      withCursor: (request, cursor) => ({ ...request, cursor }),
+    },
     render: (result) =>
       Effect.gen(function* () {
         if (result.items.length === 0) {
@@ -116,22 +81,22 @@ const status = deriveOverride(
             "No WhatsApp numbers connected. Connect a number in the dashboard or create a connection link with `samva whatsapp setup-links create`.",
           );
         }
-        for (const account of result.items) {
+        for (const number of result.items) {
           yield* printFields([
-            ["Account ID", account.id],
-            ["Phone number", account.phoneNumberDisplay ?? account.phoneNumber],
-            ["Business account ID", account.whatsappBusinessAccountId],
-            ["Namespace", account.namespaceId],
-            ["Display name", account.displayName],
-            ["Verification", account.verificationStatus],
-            ["Credentials", account.credentialStatus],
-            ["Sending lock", account.sendingLock?.reason],
-            ["Default", account.isDefault ? "yes" : "no"],
-            ["Active", account.isActive ? "yes" : "no"],
-            ["Released at", account.releasedAt],
-            ["Messaging tier", account.messagingLimit],
-            ["Messaging limit", account.currentLimit],
-            ["Quality", account.qualityRating],
+            ["Number ID", number.id],
+            ["Phone number", number.phoneNumberDisplay],
+            ["Account ID", number.accountId],
+            ["Namespace", number.namespaceId],
+            ["Display name", number.displayName],
+            ["Verification", number.verificationStatus],
+            ["Credentials", number.credentialStatus],
+            ["Sending lock", number.sendingLock?.reason],
+            ["Default", number.isDefault ? "yes" : "no"],
+            ["Active", number.isActive ? "yes" : "no"],
+            ["Released at", number.releasedAt],
+            ["Messaging tier", number.messagingLimit],
+            ["Messaging limit", number.currentLimit],
+            ["Quality", number.qualityRating],
           ]);
           yield* Console.log("");
         }
@@ -142,6 +107,7 @@ const status = deriveOverride(
   Command.withDescription(
     "Show connected WhatsApp numbers, verification, quality, and messaging limits. --json returns {items, nextCursor} with the API field names; an organization with no numbers succeeds with no items",
   ),
+  Command.withExamples([{ command: "samva whatsapp numbers list --limit 10" }]),
 );
 
 const toFlag = Flag.String("to").pipe(
@@ -195,7 +161,7 @@ const contentFlag = Flag.String("content").pipe(
   Flag.optional,
 );
 const mediaUrlFlag = Flag.String("media-url").pipe(
-  Flag.withDescription("Public http(s) link to the media Meta fetches; requires --media-type"),
+  Flag.withDescription("Public http(s) link to the media WhatsApp fetches; requires --media-type"),
   Flag.optional,
 );
 const mediaTypeFlag = Flag.Literals("media-type", WHATSAPP_MEDIA_TYPES).pipe(
@@ -234,7 +200,7 @@ const emojiFlag = Flag.String("emoji").pipe(
 );
 const flowFlag = Flag.String("flow").pipe(
   Flag.withDescription(
-    "Flow to send, by id (waflow_…), registered on the sending number's business account; requires --cta and --body",
+    "Flow to send, by id (waflow_…), registered on the sending number's account; requires --cta and --body",
   ),
   Flag.optional,
 );
@@ -336,7 +302,7 @@ const WHATSAPP_NEXT: Readonly<Record<string, string>> = {
   ValidationError:
     "Fix the listed fields. If the 24-hour customer service window is closed, every non-template send (text, media, buttons, reactions) is refused; send an approved template instead (`samva whatsapp templates list` shows which are approved). A reaction needs a msg_… id from the same chat that reached WhatsApp, and --media-url must be a public http(s) link of an accepted type.",
   ConflictError:
-    "The template is not approved on the business account. Check `samva whatsapp templates list`, and resubmit with `samva whatsapp templates submit`.",
+    "The template is not approved on the sending number’s account. Check `samva whatsapp templates list`, and resubmit with `samva whatsapp templates submit`.",
   SenderNotReadyError:
     "The business number is not registered yet. Finish WhatsApp signup or sync the number in the dashboard, then retry.",
 };
@@ -544,7 +510,7 @@ const WhatsAppTemplatePage = Schema.Struct({
   nextCursor: Schema.NullOr(Schema.String),
 });
 
-/** One WhatsApp-channel template with every registration Meta has seen of it. */
+/** One WhatsApp-channel template with its registrations. */
 export interface WhatsAppTemplateStatus {
   readonly template: typeof WhatsAppTemplateRow.Type;
   readonly registrations: ReadonlyArray<WireRegistration>;
@@ -568,9 +534,7 @@ const templatesList = Command.make("list", {
   ),
   json: jsonFlag,
 }).pipe(
-  Command.withDescription(
-    "List WhatsApp-channel templates with where each one's Meta review stands",
-  ),
+  Command.withDescription("List WhatsApp-channel templates with where each one's review stands"),
   Command.withExamples([
     {
       command: "samva whatsapp templates list",
@@ -685,28 +649,31 @@ const message = Command.make("message").pipe(
 const setDefault = deriveOverride(
   "set-default",
   {
-    id: Argument.String("account-id").pipe(Argument.withSchema(WhatsAppBusinessAccountId)),
+    id: Argument.String("number-id").pipe(Argument.withSchema(WhatsAppNumberId)),
     yes: yesFlag(),
     json: jsonFlag,
   },
   {
-    mapInput: ({ id }) => ({ accountId: id }),
-    call: (request) => WhatsApp.setDefaultBusinessAccount(request),
+    mapInput: ({ id }) => ({ numberId: id }),
+    call: (request) => WhatsApp.setDefaultNumber(request),
     failure: "Could not set the default WhatsApp number",
     confirmation: (request) => ({
-      message: `Set ${request.accountId} as the default number in its scope?`,
+      message: `Set ${request.numberId} as the default number in its scope?`,
       nonInteractiveMessage: "Confirm the default-number change with --yes.",
     }),
-    render: (_result, _input, request) => printFields([["Default account", request.accountId]]),
+    render: (_result, _input, request) => printFields([["Default number", request.numberId]]),
   },
 ).pipe(
   Command.withDescription("Set the default for the connected number's organization or namespace"),
+  Command.withExamples([
+    { command: "samva whatsapp numbers set-default wanum_aaaaaaaaaaaaaaaa --yes" },
+  ]),
 );
 
 const release = deriveOverride(
   "release",
   {
-    id: Argument.String("account-id").pipe(Argument.withSchema(WhatsAppBusinessAccountId)),
+    id: Argument.String("number-id").pipe(Argument.withSchema(WhatsAppNumberId)),
     targetOrganizationId: Flag.String("to-organization").pipe(
       Flag.withSchema(OrganizationId),
       Flag.withDescription("Samva organization ID that may claim the number"),
@@ -715,16 +682,16 @@ const release = deriveOverride(
     json: jsonFlag,
   },
   {
-    mapInput: ({ id, targetOrganizationId }) => ({ accountId: id, targetOrganizationId }),
-    call: (request) => WhatsApp.releaseBusinessAccount(request),
+    mapInput: ({ id, targetOrganizationId }) => ({ numberId: id, targetOrganizationId }),
+    call: (request) => WhatsApp.releaseNumber(request),
     failure: "Could not release the WhatsApp number",
     confirmation: (request) => ({
-      message: `Release ${request.accountId} to ${request.targetOrganizationId}? The old account cannot reconnect after release.`,
+      message: `Release ${request.numberId} to ${request.targetOrganizationId}? The previous organization cannot reconnect the released number.`,
       nonInteractiveMessage: "Confirm the WhatsApp number release with --yes.",
     }),
     render: (_result, _input, request) =>
       printFields([
-        ["Released account", request.accountId],
+        ["Released number", request.numberId],
         ["Receiving organization", request.targetOrganizationId],
       ]),
   },
@@ -733,24 +700,19 @@ const release = deriveOverride(
   Command.withExamples([
     {
       command:
-        "samva whatsapp release waba_aaaaaaaaaaaaaaaa --to-organization org_bbbbbbbbbbbbbbbb --yes",
+        "samva whatsapp numbers release wanum_aaaaaaaaaaaaaaaa --to-organization org_bbbbbbbbbbbbbbbb --yes",
     },
   ]),
 );
 
+const numbers = Command.make("numbers").pipe(
+  Command.withDescription("Manage connected WhatsApp numbers"),
+  Command.withSubcommands([numbersList, setDefault, release]),
+);
+
 export const whatsappCommand = Command.make("whatsapp").pipe(
   Command.withDescription(
-    "WhatsApp — `send` delivers text, media, reply buttons, reactions, or any whatsapp object inside the 24-hour customer service window, or an approved template at any time; `templates list` shows each template's Meta review status and `templates stats` how each performed; `broadcasts` sends a template to an audience; `flows` creates, publishes, and registers flows; `setup-links` creates links that connect a customer's number into a namespace. `status` shows connected numbers and their verification, quality, and messaging limits; `message status <id>` reads a message's lifecycle status. Business account connection stays in the dashboard.",
+    "Send WhatsApp messages, manage accounts and numbers, and create connection links",
   ),
-  Command.withSubcommands([
-    status,
-    setDefault,
-    release,
-    send,
-    templates,
-    broadcasts,
-    flows,
-    setupLinks,
-    message,
-  ]),
+  Command.withSubcommands([numbers, send, templates, broadcasts, flows, setupLinks, message]),
 );

@@ -50,6 +50,21 @@ export const deny = (status: number) => ({
   },
 });
 
+/** Arbitrary strings can hold lone surrogates, which no URL or JSON request can carry. */
+const encodable = (value: unknown): boolean => {
+  if (typeof value === "string") {
+    try {
+      encodeURIComponent(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (Array.isArray(value)) return value.every(encodable);
+  if (Predicate.isObject(value)) return Object.values(value).every(encodable);
+  return true;
+};
+
 const example = (schema: Schema.Top): unknown => {
   const codec = Schema.make<Schema.Codec<unknown>>(schema.ast);
   const samples = Effect.runSync(
@@ -58,7 +73,7 @@ const example = (schema: Schema.Top): unknown => {
   const encode = Schema.encodeUnknownResult(codec, { onExcessProperty: "error" });
   for (const sample of samples) {
     const result = encode(sample);
-    if (Result.isSuccess(result)) return result.success;
+    if (Result.isSuccess(result) && encodable(result.success)) return result.success;
   }
   throw new Error("No wire example satisfies the contract");
 };

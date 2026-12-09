@@ -20,7 +20,7 @@ import { jsonFlag, printFields } from "../lib/output";
  * `samva whatsapp templates submit | registrations | registration` — a template's content as
  * Meta has registered it.
  *
- * WhatsApp sends a business's first message only from a template Meta approved, so a published
+ * WhatsApp sends a business's first message only from a template WhatsApp approved, so a published
  * template is submitted for review here and its status read back. The registrations API is
  * published in OpenAPI and the SDK.
  * These commands use authenticated JSON requests.
@@ -37,20 +37,20 @@ const templateIdArgument = Argument.String("template-id").pipe(
 const registrationIdArgument = Argument.String("registration-id").pipe(
   Argument.withDescription("Registration to read, from `registrations`"),
 );
-const businessAccountFlag = Flag.String("business-account").pipe(
+const numberFlag = Flag.String("number").pipe(
   Flag.withDescription(
-    "WhatsApp business account to register on; the default number's account when omitted",
+    "Connected WhatsApp number whose account to register on. Defaults to the number for this scope",
   ),
   Flag.optional,
 );
 const publicationFlag = Flag.String("publication").pipe(
   Flag.withDescription(
-    "Reviewed publication ID. Requires --business-account, --waba-id and --workspace-revision",
+    "Reviewed publication ID. Requires --number, --account-id and --workspace-revision",
   ),
   Flag.optional,
 );
-const wabaIdFlag = Flag.String("waba-id").pipe(
-  Flag.withDescription("Meta business account ID shown on the reviewed connected number"),
+const accountIdFlag = Flag.String("account-id").pipe(
+  Flag.withDescription("Account ID (waacct_…) of the reviewed number"),
   Flag.optional,
 );
 const workspaceRevisionFlag = Flag.String("workspace-revision").pipe(
@@ -65,19 +65,19 @@ export const registrationsPath = (templateId: string, registrationId?: string): 
 };
 
 /** The submit payload: WhatsApp is the one provider a registration targets. */
-export const submitRegistrationPayload = (businessAccountId: string | undefined) => ({
+export const submitRegistrationPayload = (numberId: string | undefined) => ({
   provider: "whatsapp" as const,
-  ...(businessAccountId === undefined ? {} : { businessAccountId }),
+  ...(numberId === undefined ? {} : { numberId }),
 });
 
 const REGISTRATION_NEXT: Readonly<Record<string, string>> = {
   ConflictError:
-    "Review the current publication and account again if they changed. Publish the template (`samva templates publish`) if needed, or wait for a review in progress to finish. If Meta is deleting a template, wait for it to free the name before resubmitting.",
+    "Review the current publication and account again if they changed. Publish the template (`samva templates publish`) if needed, or wait for a review in progress to finish. If WhatsApp is deleting a template, wait for it to free the name before resubmitting.",
   ValidationError:
-    "Read Meta's reason in the message, fix the template and publish it again, then resubmit. If no WhatsApp number is connected, connect one in the dashboard first.",
-  WhatsAppChannelError: "Meta could not be reached or refused the request. Retry shortly.",
+    "Read WhatsApp's reason in the message, fix the template and publish it again, then resubmit. If no WhatsApp number is connected, connect one in the dashboard first.",
+  WhatsAppChannelError: "WhatsApp could not be reached or refused the request. Retry shortly.",
   CredentialsError:
-    "The WhatsApp credentials need attention. Reconnect the business account in the dashboard, then retry.",
+    "The WhatsApp credentials need attention. Reconnect the account in the dashboard, then retry.",
   ResourceNotFoundError:
     "Check the id: `samva templates list` shows templates, and `samva whatsapp templates registrations <template-id>` shows its registrations.",
 };
@@ -116,14 +116,14 @@ export const registrationFields = (
   ["Publication ID", registration.publicationId],
   ["Status", statusLine(registration)],
   [
-    "Business account",
-    registration.target.provider === "whatsapp" ? registration.target.wabaId : undefined,
+    "Account ID",
+    registration.target.provider === "whatsapp" ? registration.target.accountId : undefined,
   ],
   ["Name", registration.name],
   ["Language", registration.language],
   ["Category", registration.category],
-  ["Meta category", registration.providerCategory],
-  ["Meta template ID", registration.providerTemplateId],
+  ["WhatsApp category", registration.providerCategory],
+  ["WhatsApp template ID", registration.providerTemplateId],
   ["Reason", registration.reason],
   ["Submitted", registration.submittedAt],
   ["Status changed", registration.statusChangedAt],
@@ -158,21 +158,21 @@ const submit = deriveOverride(
   "submit",
   {
     id: templateIdArgument,
-    businessAccount: businessAccountFlag,
+    numberId: numberFlag,
     publication: publicationFlag,
-    wabaId: wabaIdFlag,
+    accountId: accountIdFlag,
     workspaceRevision: workspaceRevisionFlag,
     json: jsonFlag,
   },
   {
-    prepare: ({ id, businessAccount, publication, wabaId, workspaceRevision }) =>
+    prepare: ({ id, numberId, publication, accountId, workspaceRevision }) =>
       Effect.gen(function* () {
         const approval =
-          Option.isSome(publication) || Option.isSome(wabaId) || Option.isSome(workspaceRevision)
+          Option.isSome(publication) || Option.isSome(accountId) || Option.isSome(workspaceRevision)
             ? yield* Schema.decodeUnknownEffect(Schema.toEncoded(TemplateRegistrationApproval))({
                 publicationId: Option.getOrUndefined(publication),
-                businessAccountId: Option.getOrUndefined(businessAccount),
-                expectedWabaId: Option.getOrUndefined(wabaId),
+                numberId: Option.getOrUndefined(numberId),
+                expectedAccountId: Option.getOrUndefined(accountId),
                 expectedWorkspaceRevision: Option.getOrUndefined(workspaceRevision),
               }).pipe(
                 Effect.mapError(
@@ -180,7 +180,7 @@ const submit = deriveOverride(
                     new CliUsageError({
                       code: "invalid_registration_approval",
                       message:
-                        "Use valid --publication, --business-account, --waba-id and --workspace-revision values together for a reviewed submission.",
+                        "Use valid --publication, --number, --account-id and --workspace-revision values together for a reviewed submission.",
                     }),
                 ),
               )
@@ -189,7 +189,7 @@ const submit = deriveOverride(
           id,
           provider: "whatsapp" as const,
           ...(approval === undefined
-            ? { businessAccountId: Option.getOrUndefined(businessAccount) }
+            ? { numberId: Option.getOrUndefined(numberId) }
             : { approval }),
         };
       }),
@@ -203,20 +203,20 @@ const submit = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Submit the template's current publication to Meta for review. A newer publication resubmits through the same registration. Supply the reviewed publication, number, Meta business account and workspace revision to guard a previously approved submission.",
+    "Submit the template's current publication for review. A newer publication resubmits through the same registration. Supply the reviewed publication, number, WhatsApp account and workspace revision to guard a previously approved submission.",
   ),
   Command.withExamples([
     {
       command: "samva whatsapp templates submit tmpl_abc123",
-      description: "Register on the default number's business account",
+      description: "Register on the default number's account",
     },
     {
-      command: "samva whatsapp templates submit tmpl_abc123 --business-account waba_abc123",
-      description: "Register on a specific business account",
+      command: "samva whatsapp templates submit tmpl_abc123 --number wanum_abc123",
+      description: "Register on the account of a specific number",
     },
     {
       command:
-        "samva whatsapp templates submit tmpl_abc123 --publication tpub_abc123 --business-account waba_abc123 --waba-id 1234567890 --workspace-revision 12 --json",
+        "samva whatsapp templates submit tmpl_abc123 --publication tpub_abc123 --number wanum_abc123 --account-id waacct_abc123 --workspace-revision 12 --json",
       description: "Submit the exact content and account reviewed earlier",
     },
   ]),
@@ -244,11 +244,11 @@ const list = deriveOverride(
       }),
   },
 ).pipe(
-  Command.withDescription("List a template's Meta registrations, newest first"),
+  Command.withDescription("List a template's WhatsApp registrations, newest first"),
   Command.withExamples([
     {
       command: "samva whatsapp templates registrations tmpl_abc123 --json",
-      description: "Read each registration's review status and Meta's reason",
+      description: "Read each registration's review status and WhatsApp's reason",
     },
   ]),
 );
@@ -267,11 +267,11 @@ const get = deriveOverride(
     render: (registration) => printFields(registrationFields(registration)),
   },
 ).pipe(
-  Command.withDescription("Get one registration: its status, Meta's category, and any reason"),
+  Command.withDescription("Get one registration: its status, WhatsApp's category, and any reason"),
   Command.withExamples([
     {
       command: "samva whatsapp templates registration tmpl_abc123 treg_abc123",
-      description: "Check whether Meta approved the template",
+      description: "Check whether WhatsApp approved the template",
     },
   ]),
 );

@@ -128,12 +128,12 @@ describe("samva whatsapp send at the request boundary", () => {
       body: {
         _tag: "ValidationError",
         message:
-          "No active default WhatsApp business account configured. Connect a WhatsApp business number in settings.",
+          "No active default WhatsApp number configured. Connect a WhatsApp number in settings.",
       },
     };
     const result = await run(["--to", "+14155550123", "--text", "Hi", "--json"]);
     expect(result.code).not.toBe(0);
-    expect(result.stdout + result.stderr).toContain("No active default WhatsApp business account");
+    expect(result.stdout + result.stderr).toContain("No active default WhatsApp number");
   });
 
   it.each([
