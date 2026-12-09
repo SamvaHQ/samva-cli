@@ -154,6 +154,7 @@ const apiStatuses: Readonly<Record<string, number>> = {
   UnknownStatusError: 400,
   WhatsAppTemplateIneligibleError: 422,
   WhatsAppServiceWindowClosedError: 422,
+  WhatsAppFlowRefusedError: 422,
   InternalError: 500,
   ExternalServiceError: 502,
   GatewayTimeoutError: 504,
@@ -367,6 +368,12 @@ export const formatErrorDetails = (error: unknown): string => {
       Schema.Array(Schema.Struct({ kind: Schema.String, id: Schema.String })),
     )(api.details.references);
     return fieldDetails + references.map(({ kind, id }) => `\n  ${kind}: ${id}`).join("");
+  }
+  if (api?.reason === "WhatsAppFlowRefusedError") {
+    const code = api.details.providerCode;
+    return typeof code === "string"
+      ? `${fieldDetails}\n  WhatsApp error code: ${code}`
+      : fieldDetails;
   }
   if (api?.reason !== "TemplateSourceError") return fieldDetails;
   const diagnostics = Schema.decodeUnknownSync(TemplateSourceError.fields.diagnostics)(

@@ -89,7 +89,9 @@ const FLOW_NEXT: Readonly<Record<string, string>> = {
   ConflictError:
     "A flow handle is unique in the organization; pick another. When recording a version, the workspace moved or the commit is not on the project's default branch: push it and retry. When registering, record a version first with `samva whatsapp flows publish`.",
   ValidationError:
-    "Read the reason in the message: the flow file at the commit is not Flow JSON Samva sends, or WhatsApp's validator refused the version. Fix `flows/<handle>.json`, publish it again, then register. If no WhatsApp number is connected, connect one in the dashboard first.",
+    "Read the reason in the message: the flow file at the commit is not Flow JSON Samva sends, or the flow is not ready to register. Fix `flows/<handle>.json`, publish it again, then register. If no WhatsApp number is connected, connect one in the dashboard first.",
+  WhatsAppFlowRefusedError:
+    "WhatsApp refused the flow. Read its validator findings and error code, fix `flows/<handle>.json` or the flow in WhatsApp Manager, publish it again, then register.",
   WhatsAppChannelError: "WhatsApp could not be reached or refused the request. Retry shortly.",
   CredentialsError:
     "The WhatsApp credentials need attention. Reconnect the account in the dashboard, then retry.",

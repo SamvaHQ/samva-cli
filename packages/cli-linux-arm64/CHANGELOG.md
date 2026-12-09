@@ -1,3 +1,26 @@
+## @samva/cli-linux-arm64@0.55.0
+
+### Read WhatsApp's flow refusals from fields
+
+**Breaking.** When WhatsApp refuses to create or publish a flow, `POST /v1/whatsapp/flows/{id}/registrations`
+answers `422` with a `WhatsAppFlowRefusedError` instead of a `ValidationError`. Read `providerCode`
+for WhatsApp's error code, such as `139000`, and `validationErrors` for its validator findings. The
+message no longer ends with `(error <code>)`. The CLI prints the code on its own line.
+
+### Withdraw a Mail filter correction
+
+Use `withdrawFilterCorrection` (`samva mailboxes filters withdraw-correction`) with the
+`correctedAt` returned by `correctFilterApplication` to undo a "Not this one" correction.
+Mail removes it from `listFilterHealth` and stops using it to exclude filter suggestions.
+To widen the filter again, pass the correction's `previousWhen` to `updateFilter`.
+
+### Unsubscribe from a mailbox conversation
+
+Use `mailboxes.unsubscribeThread` or `samva mailboxes thread-unsubscribe` to unsubscribe from a
+sender. Samva uses verified one-click unsubscribe when available, asks for confirmation before
+sending an unsubscribe email, or returns the sender's unsubscribe page. Thread details show
+the available method and whether the mailbox has already unsubscribed.
+
 ## @samva/cli-linux-arm64@0.54.0
 
 ### Manage WhatsApp accounts and numbers separately

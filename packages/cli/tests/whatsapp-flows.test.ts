@@ -17,6 +17,7 @@ import {
   type WireFlowRegistration,
   type WireFlowVersion,
 } from "../src/commands/whatsapp-flows";
+import { formatErrorDetails } from "../src/errors";
 
 const flow = (overrides: Partial<WireFlow> = {}): WireFlow => ({
   id: "waflow_2eqcmea000000000",
@@ -238,6 +239,18 @@ describe("flowError", () => {
     });
     expect(error.message).toBe("Meta refused the flow: INVALID_PROPERTY_VALUE.");
     expect(error.api?.next).toContain("Flow JSON");
+  });
+
+  it("names WhatsApp's refusal code beside the reason", () => {
+    const error = flowError("register the flow")({
+      _tag: "WhatsAppFlowRefusedError",
+      message: "Meta did not publish the flow; it is DRAFT. Meta said: Blocked by Integrity",
+      providerCode: "139000",
+      validationErrors: [],
+    });
+    expect(error.api?.status).toBe(422);
+    expect(error.api?.next).toContain("WhatsApp Manager");
+    expect(formatErrorDetails(error)).toBe("\n  WhatsApp error code: 139000");
   });
 
   it("names a handle clash or a stale workspace", () => {
