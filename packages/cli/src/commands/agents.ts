@@ -57,7 +57,7 @@ const create = deriveOverride(
   {
     name: Argument.String("name").pipe(Argument.withSchema(AgentName)),
     setupJob: Flag.Literals("setup-job", AgentSetupJob.literals).pipe(
-      Flag.withDescription("What the agent mostly does: support or booking"),
+      Flag.withDescription("What the agent mostly does: support, booking, or enquiry"),
       Flag.optional,
     ),
     namespace: Flag.String("namespace").pipe(Flag.withSchema(NamespaceId), Flag.optional),

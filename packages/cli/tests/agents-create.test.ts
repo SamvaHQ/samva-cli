@@ -70,14 +70,17 @@ describe("agent creation", () => {
     });
     expect(requests).toEqual([{ method: "POST", path: "/v1/agents", body: draft }]);
   });
-  it("previews the setup job without accessing the API", async () => {
-    const run = await cli(["--setup-job", "booking", "--dry-run", "--json"]);
-    expect(run.code, run.stderr).toBe(0);
-    expect(JSON.parse(run.stdout)).toMatchObject({
-      data: { dryRun: true, request: { name: draft.name, setupJob: "booking" } },
-    });
-    expect(requests).toEqual([]);
-  });
+  it.each(["booking", "enquiry"])(
+    "previews the %s setup job without accessing the API",
+    async (setupJob) => {
+      const run = await cli(["--setup-job", setupJob, "--dry-run", "--json"]);
+      expect(run.code, run.stderr).toBe(0);
+      expect(JSON.parse(run.stdout)).toMatchObject({
+        data: { dryRun: true, request: { name: draft.name, setupJob } },
+      });
+      expect(requests).toEqual([]);
+    },
+  );
   it("rejects a removed setup job before a request", async () => {
     const run = await cli(["--setup-job", "store", "--json"]);
     expect(run.code).toBe(2);

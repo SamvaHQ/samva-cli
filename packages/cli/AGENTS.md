@@ -105,7 +105,7 @@ enters the remote URL or Git config. Ordinary `git fetch`, `pull`, `commit`, and
 A pushed commit reaches the next hosted workspace open; independent draft edits rebase, and
 overlapping edits produce explicit conflicts.
 
-Git runs the helper as the CLI that wrote it (`runningCliWords`), then `samva` from `PATH`, then
+Git runs the helper through the CLI binary that configured it, then `samva` from `PATH`, then
 `bunx --bun --silent @samva/cli`, so it needs a CLI that is signed in or has `SAMVA_API_KEY`. A
 failing helper prints one stderr line naming itself and the binary it ran before Git reports
 `could not read Username ... Device not configured`.
@@ -119,6 +119,12 @@ and name the version they need, and a toolchain off the release line this CLI dr
 `samva templates publish` publishes a clean, pushed commit: it checks that the commit is an ancestor
 of the fetched `origin/<default-branch>` and creates an immutable receipt, and it never pushes or
 rewrites history.
+
+## Agent modules
+
+`samva agents build`, `info`, and `publish --dir` evaluate the project's top-level declaration
+locally — run them only on source you trust. Tools declare `replay` and may declare `approval`,
+while Samva's stricter policy floors still apply.
 
 ## Packaging and brands
 
