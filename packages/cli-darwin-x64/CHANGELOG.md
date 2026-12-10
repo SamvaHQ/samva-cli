@@ -1,3 +1,57 @@
+## @samva/cli-darwin-x64@0.57.0
+
+### Answer one occurrence of a recurring invite
+
+`rsvp` (`samva mailboxes rsvp`) accepts an optional `occurrence`. Pass the invite's value as
+received. `null` answers the series, a date-time answers that changed occurrence, and omitting it
+answers the message's `invite`. `listInvites` (`samva mailboxes invites`) lists the series and each
+changed occurrence in the message separately.
+
+### Keep the latest notice in Mail
+
+Add `{"keepLatest": true}` to a live Mail filter to keep the newest matching notice from an
+authenticated sender in your inbox. Older notices with the same normalized subject go to Done for
+you in shared mailboxes or Archive in personal mailboxes. Preview shows example groups per mailbox.
+
+`listThreadFilterApplications` reports whether the latest notice stayed in view and how many older
+conversations moved. `getThread` reports `currentFiling` and links to the newer conversation when
+accessible. **Not this one** restores a conversation while the filter still owns its filing.
+
+### Mail filters forward
+
+Set a Mail filter's `then` to `{"forward": "oncall@example.com"}` to forward new matches from its
+mailbox as the filter owner, under their approval rules. Specify `mailboxId`, use the arrival
+trigger, and allow one forward and up to 32 descriptions across `when` and `unless`. An organization
+can enable up to 20 forwarding filters.
+
+Only the owner, signed in to Samva or the Samva CLI, can enable forwarding by saving the filter or
+calling `turnOnFilter` (`samva mailboxes filters turn-on`). Forwards saved by API keys, agents, or
+imports stay off. A key gets `403` (`forward_consent_required`) if it tries to enable or widen a
+forward. Keys can narrow forwarding, including with **Not this one**.
+
+Automatic email is never forwarded. A filter can forward at most 50 emails per rolling 24 hours,
+including forwards awaiting approval, which never expire. Its `forwarding` view shows
+`consented`, `limit`, `occupied`, `held`, and `freesAt`.
+
+Turning off or deleting a filter, changing its match conditions or destination, or choosing
+**Not this one** withdraws pending forwards. Approving a withdrawn forward returns `409`
+(`forward_withdrawn`). Approving with edits returns `409` (`forward_not_editable`).
+
+`listThreadFilterApplications` (`samva mailboxes filters applications`) returns `forwards` with
+`to`, `status` (`queued`, `held`, `sending`, `sent`, `failed`, `uncertain`, `not_forwarded`, or
+`handled_elsewhere`), and any `reason`, `actionId`, and `at`.
+
+### Meeting invites and RSVP
+
+A mailbox message with a meeting invitation (iMIP) from an authenticated organizer carries an
+`invite` with the time, organizer, guests, state (`current`, `updated`, or `cancelled`), and
+`reply` address. `listInvites` (`samva mailboxes invites`) lists actionable upcoming invites
+soonest first.
+
+`rsvp` (`samva mailboxes rsvp`) accepts `accepted`, `tentative`, or `declined`. It sends the
+organizer an iTIP REPLY under the usual approval rules and screening, and returns a send receipt.
+The answer is recorded when accepted for sending and appears as `inviteAnswer` in the send snapshot.
+
 ## @samva/cli-darwin-x64@0.56.0
 
 ### Unsubscribe answers pending while another request runs
