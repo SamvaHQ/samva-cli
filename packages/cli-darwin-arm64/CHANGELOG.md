@@ -1,3 +1,53 @@
+## @samva/cli-darwin-arm64@0.56.0
+
+### Unsubscribe answers pending while another request runs
+
+`unsubscribeThread` (`samva mailboxes thread-unsubscribe`) runs one unsubscribe at a time for each
+sender in a mailbox. A one-click or email request made while another request for the same sender is
+in progress now returns `state: "pending"` instead of a 409 conflict, and contacts no one: a pending
+one-click carries `status: null`, and a pending email carries no `actionId`. Read the thread's
+`unsubscribed` flag, or repeat the request, to learn how the other attempt ended. A page link is
+returned as before.
+
+### Build the CLI on Effect 4.2
+
+The `samva` CLI now bundles Effect 4.2. Commands, flags, and output are unchanged.
+
+### Mail filter previews count certain matches
+
+`previewFilter` (`samva mailboxes filters preview`) and the preview in `draftFilter` return
+`matchCount`, the conversations the filter changes for certain, beside `candidateCount`, which
+also holds the ones a description or a list ID still being read from older mail leaves undecided.
+
+### Mail filters that leave less to read
+
+A Mail filter takes two new parts. `unless` holds exceptions that keep matching mail in the inbox,
+and a filter application records why it kept one. A filter acts on whole conversations, so mail it
+kept, or whose exception went unanswered, keeps that filter off the rest of its conversation; in a
+personal mailbox, kept mail arriving in a conversation the filter archived brings it back to the
+inbox. The `bundle` action gathers filed mail under one name: `listBundles` (`samva mailboxes
+filters bundles list`) counts what arrived since you last opened each bundle and returns a
+`cursor`, `openBundle` (`samva mailboxes filters bundles open --cursor`) starts the count over for
+what that listing counted, and the thread list takes a `bundle` filter. "Not this one" adds the sender to the filter's `unless`. A proposed filter
+(`proposeFilter`) carries `unless` too, and accepting it keeps the exceptions; a proposal with a
+field the rule does not take is refused.
+
+**Breaking.** `correctFilterApplication` (`samva mailboxes filters correct --application-id`) takes the ID of the
+application the reader was shown, which `listThreadFilterApplications` now returns, and leaves out
+the sender of the email that application ran on. It answers with a correction receipt, the same
+one on a retry. `undoFilterCorrection` (`samva mailboxes filters undo-correction`) takes a
+correction back in one step, restoring the filter's earlier `unless` and conflicting when the
+filter was edited since. It replaces `withdrawFilterCorrection` (`samva mailboxes filters
+withdraw-correction`), and the receipt carries `previousUnless` in place of `previousWhen`.
+
+### Mail filter previews count what the exception keeps
+
+`previewFilter` (`samva mailboxes filters preview`), `previewSavedFilter` (`samva mailboxes filters
+preview-edit`) and the preview in `draftFilter` return `exceptedCount`: the conversations the rule
+may match that its own `unless` keeps for certain. An `unless` with a description, or on a list ID
+still being read, is judged only for sampled conversations, so those stay among the candidates.
+With an `unless`, `protectedCount` also counts a held conversation whose newest email meets it.
+
 ## @samva/cli-darwin-arm64@0.55.0
 
 ### Read WhatsApp's flow refusals from fields

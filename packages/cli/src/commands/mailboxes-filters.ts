@@ -57,14 +57,16 @@ const draft = deriveOverride(
           ...assumptions,
         ]);
       }
-      const { candidateCount, sample } = result.preview;
+      const { candidateCount, matchCount, exceptedCount, sample } = result.preview;
       const proposedLabels = result.rule.then.flatMap((action) =>
         "proposedLabel" in action ? [stripMailControlCharacters(action.proposedLabel)] : [],
       );
       return printFields([
         ["Draft", stripMailControlCharacters(result.sentence)],
         ...assumptions,
+        ["Preview matches", matchCount],
         ["Preview candidates", candidateCount],
+        ["Preview kept by exception", exceptedCount],
         [
           "Preview sample",
           `${sample.filter(({ matches }) => matches).length} of ${sample.length} match`,

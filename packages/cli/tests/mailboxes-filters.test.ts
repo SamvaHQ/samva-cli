@@ -20,7 +20,13 @@ const rule = {
   source: "sentence",
 };
 const saved = { ...rule, id: filterId, version: 1 };
-const preview = { candidateCount: 3, sample: [{ threadId, mailboxId, matches: true }] };
+const preview = {
+  candidateCount: 3,
+  matchCount: 2,
+  protectedCount: 0,
+  exceptedCount: 1,
+  sample: [{ threadId, mailboxId, matches: true, protected: false }],
+};
 const receipt = {
   id: runId,
   filterId,
@@ -59,7 +65,9 @@ describe("mailbox filters", () => {
     expect(result.code, result.stderr).toBe(0);
     expect(result.stdout).toContain(draft.sentence);
     expect(result.stdout).toContain(draft.assumptions[0]);
+    expect(result.stdout).toMatch(/Preview matches\s+2/);
     expect(result.stdout).toMatch(/Preview candidates\s+3/);
+    expect(result.stdout).toMatch(/Preview kept by exception\s+1/);
     expect(result.stdout).toMatch(/Preview sample\s+1 of 1 match/);
     expect(result.stdout).toMatch(/Choose or create labels before saving\s+AWS/);
   });
