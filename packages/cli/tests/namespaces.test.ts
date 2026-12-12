@@ -168,6 +168,8 @@ describe("samva namespaces", () => {
       smsCount: 0,
       whatsappCount: 0,
       totalMessages: 12,
+      callCount: 0,
+      voiceMinutes: 0,
     };
     const human = await run(["usage", nsId, "--after", date], { status: 200, body: usage });
     expect(human.code, human.stderr).toBe(0);

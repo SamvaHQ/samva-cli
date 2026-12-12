@@ -1,6 +1,6 @@
 {
   "agents build": "fd31561bf768744e6139454913035006968a3143efaced97bcb75486219c0eaf",
-  "agents create": "ff3e9e6955792d5d6815299fffcb310b98aaeab8dd431a8c65022c52510a7f7a",
+  "agents create": "a2e9758a703e860498c1906ec499429977bd4c171c064925bf7a4b6fe2c853bc",
   "agents draft replace": "827e3ea1a1e4e3fc07bf58d2b5f7a2004faac7da8c45fcef29781302ad4f3fe5",
   "agents get": "5971704d8f01b5b42ba58b5985be6483c31f9570c63e57715aa0366709c0a756",
   "agents info": "fd2d3243a0fbfd889dd63729a3088fc4575d2579ae0ff6f3377918dd2edfb9e0",
@@ -12,7 +12,7 @@
   "analytics delivery-metrics": "27393e3336105f911ddf516c14fa2b2887321611fd211e6c087590267a2fd733",
   "analytics stats": "81abc4211c112a2adea274d6ef37ae56d35a2cb219c9b9c134fa04cda2be7215",
   "api": "86906232fd9ac24f30dcbcf65a764948ac3d7ad4dd57feaefd88af1b75344c9f",
-  "api-keys create": "aaf54e591c9bb4f21c16ad8ae684df2e05a244a9e43a6d9d7fe9c1597cdba7c3",
+  "api-keys create": "abb4e1a4102e095585e76b2cae325df94703839789e666780eb5dde59d9344d3",
   "api-keys get": "dc2c3ebeec2f1276ea1fcf442a1059fae706c66d037529b72bb7f567b1aa51c4",
   "api-keys list": "5f5ad34d80f794afb49c6ad2d64c38f973a872b83d66d39217b3fef0cadea9ac",
   "api-keys revoke": "93ea8edc2f88ff3b010d17a44c0be5c0158555532a757250be635628bfe314e0",

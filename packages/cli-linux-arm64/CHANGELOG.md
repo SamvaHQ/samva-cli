@@ -1,3 +1,17 @@
+## @samva/cli-linux-arm64@0.57.1
+
+### Add the meeting invite commands
+
+Use `samva mailboxes rsvp` with `--response accepted|tentative|declined` to answer an invite.
+Use `samva mailboxes invites` to list the invites a mailbox has received.
+
+### Set a shared default sender on a new namespace right away
+
+`setDefaultSender` saves a shared default for a new namespace while setup is pending and returns
+`sendable: false`. Until setup completes, sends return the retryable `SenderNotReadyError` with
+the wait in `retryAfterSeconds` and the `Retry-After` header. The result type gains `sendable`, and
+`SenderNotReadyError` leaves the `setDefaultSender` error union.
+
 ## @samva/cli-linux-arm64@0.57.0
 
 ### Answer one occurrence of a recurring invite

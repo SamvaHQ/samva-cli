@@ -54,7 +54,16 @@ const startApi = async () => {
       response = {
         contactId: null,
         channel: "email",
-        topics: [{ topicId: ID, topicName: "Newsletter", status: "unsubscribed" }],
+        topics: [
+          {
+            topicId: ID,
+            topicName: "Newsletter",
+            status: "unsubscribed",
+            explicit: true,
+            subscribedAt: "2026-01-01T00:00:00.000Z",
+            unsubscribedAt: "2026-01-02T00:00:00.000Z",
+          },
+        ],
       };
     else if (path.includes("/subscriptions"))
       response = req.method === "POST" ? { updated: 1, kept: 0 } : { items: [], nextCursor: null };
@@ -254,7 +263,14 @@ describe("topics subprocess contract", () => {
       expect(JSON.parse(checked.stdout).data).toMatchObject({
         contactId: null,
         channel: "email",
-        topics: [{ topicId: ID, status: "unsubscribed" }],
+        topics: [
+          {
+            topicId: ID,
+            status: "unsubscribed",
+            explicit: true,
+            unsubscribedAt: "2026-01-02T00:00:00.000Z",
+          },
+        ],
       });
       expect(api.requests.slice(0, 2)).toEqual(
         ["subscribed", "unsubscribed"].map((status) => ({

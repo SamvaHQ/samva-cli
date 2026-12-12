@@ -226,8 +226,6 @@ export const curatedOverrides: Readonly<Record<string, string>> = {
   "mailboxes.getMessage": "mailboxes read",
   "mailboxes.reply": "mailboxes reply",
   "mailboxes.replyAll": "mailboxes reply",
-  "mailboxes.rsvp": "mailboxes rsvp",
-  "mailboxes.listInvites": "mailboxes invites",
   "mailboxes.listSpamHeld": "mailboxes spam list",
   "mailboxes.discardSpamHeld": "mailboxes spam discard",
   "mailboxes.emptySpam": "mailboxes spam empty",

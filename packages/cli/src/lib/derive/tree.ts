@@ -23,6 +23,7 @@ const nameOverrides: Readonly<Record<string, ReadonlyArray<string>>> = {
   "whatsapp.syncNumberStatus": ["whatsapp", "numbers", "sync"],
   "templateRegistrations.list": ["whatsapp", "templates", "registrations"],
   "mailboxes.unsubscribeThread": ["mailboxes", "thread-unsubscribe"],
+  "mailboxes.listInvites": ["mailboxes", "invites"],
   "mailboxes.listFilters": ["mailboxes", "filters", "list"],
   "mailboxes.createFilter": ["mailboxes", "filters", "create"],
   "mailboxes.updateFilter": ["mailboxes", "filters", "update"],
