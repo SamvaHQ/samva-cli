@@ -1,3 +1,11 @@
+## @samva/cli-darwin-arm64@0.58.0
+
+### Require a WhatsApp category for a journey step
+
+Set `expectedCategory: "utility"` in a `send_whatsapp` step's `config` to keep a reminder from
+sending if WhatsApp changes its category. You can set this independently of `pinnedRegistration`.
+Omit the field to keep the existing behavior.
+
 ## @samva/cli-darwin-arm64@0.57.1
 
 ### Add the meeting invite commands

@@ -103,6 +103,24 @@ const show = Command.make("show", {
       const jsonl = yield* JsonLines;
       if (json) return yield* Console.log(JSON.stringify(detail));
       if (jsonl) return yield* writeOutput(process.stdout, `${JSON.stringify(detail)}\n`);
+      if (detail.kind === "ordered") {
+        const rows = [
+          [detail.id, detail.status, detail.deliveredVia],
+          ...detail.attempts.map((attempt) => [
+            attempt.id,
+            attempt.channel,
+            attempt.status,
+            attempt.errorCode,
+          ]),
+        ];
+        const rendered = rows.map((row) =>
+          row
+            .filter((value) => value !== null)
+            .map(safeColumn)
+            .join("  "),
+        );
+        return yield* writeOutput(process.stdout, `${rendered.join("\n")}\n`);
+      }
       const heading =
         detail.kind === "message"
           ? [

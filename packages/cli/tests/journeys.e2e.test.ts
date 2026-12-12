@@ -173,6 +173,7 @@ describe("journeys CLI HTTP boundary", () => {
           type: "send_whatsapp",
           config: {
             template: "check-in",
+            expectedCategory: "utility",
             eventBindings: { order: "order.name" },
             flowActionDataBinding: "order",
           },

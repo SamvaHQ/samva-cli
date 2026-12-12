@@ -1,3 +1,4 @@
+import { OrderedSendInput } from "@samva/core/messages/ordered-delivery";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -22,17 +23,20 @@ import { getClientProvider } from "../lib/client";
 import { deriveOverride } from "../lib/derive/curated";
 import { namespaceField, namespaceFlag } from "../lib/namespace";
 import { jsonFlag, printFields, printJson } from "../lib/output";
+import { readStdinUtf8 } from "../lib/stdin";
 import { waitReasonPhrase } from "../lib/wait-reason";
 
 type Message = Effect.Success<ReturnType<typeof Messages.get>>;
 type MessageReceipt = Effect.Success<ReturnType<typeof Messages.send>>;
-type MessageDelivery = Effect.Success<ReturnType<typeof Messages.listDeliveries>>["items"][number];
+type MessageDeliveries = Effect.Success<ReturnType<typeof Messages.listDeliveries>>;
+type SingleChannelReceipt = Exclude<MessageReceipt, { readonly kind: "ordered" }>;
+type OrderedMessage = Extract<Message, { readonly kind: "ordered" }>;
 type MessageSummary = Effect.Success<ReturnType<typeof Messages.list>>["items"][number];
 
 /** A message read back with its deliveries, the facts its lifecycle is decided from. */
 export interface MessageReading {
   readonly message: Message;
-  readonly deliveries: ReadonlyArray<MessageDelivery>;
+  readonly deliveries: MessageDeliveries;
 }
 
 /** What the CLI last saw of a message: the send receipt, or a reading. */
@@ -52,11 +56,14 @@ export interface MessageProjection {
   /** When Samva expects to decide a content review; null unless `waitReason` is `content-review`. */
   readonly reviewExpectedAt: string | null;
   readonly createdAt: string;
-  readonly skippedRecipients: MessageReceipt["skippedRecipients"];
+  readonly skippedRecipients: SingleChannelReceipt["skippedRecipients"];
+  readonly kind?: "ordered";
+  readonly attempts?: OrderedMessage["attempts"];
+  readonly deliveredVia?: OrderedMessage["deliveredVia"];
 }
 
 export interface MessageReadingProjection extends MessageProjection {
-  readonly channel: string;
+  readonly channel: string | null;
   /** The sending address of an email; null for other channels. */
   readonly from: string | null;
   readonly conversationId: string | null;
@@ -77,6 +84,8 @@ export function projectMessage(
   observation: MessageObservation,
 ): MessageProjection | MessageReadingProjection {
   if (!isReading(observation)) {
+    if ("kind" in observation)
+      return { ...observation, waitReason: null, reviewExpectedAt: null, skippedRecipients: [] };
     return {
       id: observation.id,
       status: observation.status,
@@ -87,6 +96,18 @@ export function projectMessage(
     };
   }
   const { message, deliveries } = observation;
+  if ("kind" in message) {
+    return {
+      ...message,
+      channel: message.deliveredVia,
+      from: null,
+      waitReason: null,
+      reviewExpectedAt: null,
+      skippedRecipients: [],
+      conversationId: null,
+      deliveries: [],
+    };
+  }
   return {
     id: message.id,
     status: message.status,
@@ -98,10 +119,13 @@ export function projectMessage(
     from: message.from?.address ?? null,
     conversationId: message.conversationId,
     updatedAt: message.updatedAt,
-    deliveries: deliveries.map((delivery) => ({
-      status: delivery.status,
-      recipient: delivery.recipient,
-    })),
+    deliveries:
+      "kind" in deliveries
+        ? []
+        : deliveries.items.map((delivery) => ({
+            status: delivery.status,
+            recipient: delivery.recipient,
+          })),
   };
 }
 
@@ -132,10 +156,36 @@ export const skippedRecipientsLine = (message: {
         )
         .join("; ");
 
-const printMessage = (message: MessageReadingProjection) =>
-  printFields([
+const printAttempts = (attempts: OrderedMessage["attempts"]) =>
+  Effect.forEach(
+    attempts,
+    (attempt) =>
+      printFields([
+        ["Attempt ID", attempt.id],
+        ["Channel", attempt.channel],
+        ["Status", attempt.status],
+        ["Reason", attempt.errorCode],
+        ["Confirmed credits", attempt.confirmedCredits],
+        [
+          "Estimated provider cost",
+          attempt.estimatedProviderCost === null
+            ? null
+            : `${attempt.estimatedProviderCost.amount} ${attempt.estimatedProviderCost.currency}`,
+        ],
+        [
+          "Posted provider charge",
+          attempt.postedProviderCharge === null
+            ? null
+            : `${attempt.postedProviderCharge.amount} ${attempt.postedProviderCharge.currency}`,
+        ],
+      ]),
+    { discard: true, concurrency: 1 },
+  );
+
+const printMessage = Effect.fnUntraced(function* (message: MessageReadingProjection) {
+  yield* printFields([
     ["Message ID", message.id],
-    ["Channel", message.channel],
+    [message.kind === "ordered" ? "Delivered via" : "Channel", message.channel],
     ["Status", message.status],
     ["From", message.from],
     ["Waiting", waitingLine(message)],
@@ -144,19 +194,28 @@ const printMessage = (message: MessageReadingProjection) =>
     ["Created", message.createdAt],
     ["Updated", message.updatedAt],
   ]);
+  if (message.attempts !== undefined) yield* printAttempts(message.attempts);
+});
 
 const printSummary = (message: MessageSummary) =>
-  printFields([
-    ["Message ID", message.id],
-    ["Channel", message.channel],
-    ["Direction", message.direction],
-    ["Status", message.status],
-    ["From", message.from],
-    ["To", message.to.join(", ")],
-    ["Subject", message.subject],
-    ["Waiting", message.waitReason === null ? null : waitReasonPhrase(message.waitReason)],
-    ["Created", message.createdAt],
-  ]);
+  "kind" in message
+    ? printFields([
+        ["Message ID", message.id],
+        ["Status", message.status],
+        ["Delivered via", message.deliveredVia],
+        ["Created", message.createdAt],
+      ])
+    : printFields([
+        ["Message ID", message.id],
+        ["Channel", message.channel],
+        ["Direction", message.direction],
+        ["Status", message.status],
+        ["From", message.from],
+        ["To", message.to.join(", ")],
+        ["Subject", message.subject],
+        ["Waiting", message.waitReason === null ? null : waitReasonPhrase(message.waitReason)],
+        ["Created", message.createdAt],
+      ]);
 
 type MessageLifecycleSnapshot = {
   readonly status: string;
@@ -180,12 +239,27 @@ export const classifyMessageLifecycle = (message: MessageLifecycleSnapshot) => {
 };
 
 /** The lifecycle of an observation; a receipt is judged by its status alone. */
-export const lifecycleOf = (observation: MessageObservation) =>
-  classifyMessageLifecycle(
-    isReading(observation)
-      ? { status: observation.message.status, deliveries: observation.deliveries }
-      : { status: observation.status, deliveries: [] },
-  );
+export const lifecycleOf = (observation: MessageObservation) => {
+  const reading = isReading(observation) ? observation : undefined;
+  const message = isReading(observation) ? observation.message : observation;
+  const deliveries = reading?.deliveries;
+  if ("kind" in message) {
+    switch (message.status) {
+      case "delivered":
+        return "success";
+      case "undelivered":
+        return "failure";
+      case "unconfirmed":
+        return "unconfirmed";
+      case "pending":
+        return "pending";
+    }
+  }
+  return classifyMessageLifecycle({
+    status: message.status,
+    deliveries: deliveries === undefined || "kind" in deliveries ? [] : deliveries.items,
+  });
+};
 
 class MessageStillPending extends Schema.TaggedError<MessageStillPending>()("MessageStillPending", {
   message: Schema.String,
@@ -264,18 +338,17 @@ export const durationFromFlag = (raw: string) => {
 
 const apiError = (message: string) => (error: unknown) => toCliApiError(message, error);
 
-const readMessage = (id: string) =>
-  getClientProvider.pipe(
-    Effect.flatMap((client) =>
-      Effect.all(
-        {
-          message: Messages.get({ id }),
-          deliveries: Messages.listDeliveries({ id }).pipe(Effect.map((page) => page.items)),
-        },
-        { concurrency: "unbounded" },
-      ).pipe(client.provide, Effect.mapError(apiError("Could not get message"))),
-    ),
+const readMessage = Effect.fnUntraced(function* (id: string) {
+  const client = yield* getClientProvider;
+  const request = Effect.all(
+    { message: Messages.get({ id }), deliveries: Messages.listDeliveries({ id }) },
+    { concurrency: "unbounded" },
   );
+  const reading: MessageReading = yield* client
+    .provide(request)
+    .pipe(Effect.mapError(apiError("Could not get message")));
+  return reading;
+});
 
 /** Poll with an owned Effect timeout; interruption cancels the active request/fiber. */
 export const waitForMessage = <Initial extends MessageObservation>(
@@ -343,6 +416,8 @@ const statusFlag = Flag.Literals("status", [
   "failed",
   "bounced",
   "complained",
+  "undelivered",
+  "unconfirmed",
 ]).pipe(Flag.withDescription("Filter by message status"), Flag.optional);
 const channelFlag = Flag.Literals("channel", ["email"]).pipe(
   Flag.withDescription("Filter by channel"),
@@ -375,6 +450,60 @@ const beforeFlag = Flag.String("before").pipe(
 const allFlag = Flag.Boolean("all").pipe(
   Flag.withDescription("Traverse every page (requires --jsonl)"),
   Flag.withDefault(false),
+);
+
+const decodeOrderedSend = Schema.decodeUnknownEffect(Schema.fromJsonString(OrderedSendInput), {
+  onExcessProperty: "error",
+  errors: "all",
+});
+
+const send = deriveOverride(
+  "send",
+  {
+    data: Flag.String("data").pipe(
+      Flag.withDescription("Ordered message JSON, or - for piped stdin"),
+    ),
+    idempotencyKey: Flag.String("idempotency-key").pipe(
+      Flag.withSchema(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255))),
+      Flag.withDescription("Stable retry key; generated per call when omitted"),
+      Flag.optional,
+    ),
+    json: jsonFlag,
+  },
+  {
+    prepare: ({ data, idempotencyKey }) =>
+      Effect.gen(function* () {
+        const source = data === "-" ? yield* readStdinUtf8 : data;
+        const payload = yield* decodeOrderedSend(source).pipe(
+          Effect.mapError(
+            (error) =>
+              new CliUsageError({
+                code: "ordered_message_invalid",
+                message: `--data must match the ordered message contract. ${error.message}`,
+              }),
+          ),
+        );
+        return { payload, idempotencyKey: Option.getOrUndefined(idempotencyKey) };
+      }),
+    call: ({ payload, idempotencyKey }) =>
+      Messages.send(payload, idempotencyKey === undefined ? undefined : { idempotencyKey }),
+    failure: "Could not submit ordered message",
+    render: (receipt) =>
+      printFields([
+        ["Message ID", receipt.id],
+        ["Status", receipt.status],
+      ]),
+  },
+).pipe(
+  Command.withDescription(
+    "Send a template family to one contact by WhatsApp followed by email when eligible",
+  ),
+  Command.withExamples([
+    {
+      command:
+        "cat ordered.json | samva messages send --data - --idempotency-key order-ready:123 --json",
+    },
+  ]),
 );
 
 const list = deriveOverride(
@@ -481,6 +610,7 @@ const events = deriveOverride(
       Effect.gen(function* () {
         for (const event of data.items)
           yield* printFields([
+            ["Message ID", event.messageId],
             ["Event", event.eventType],
             ["Status", event.status],
             ["Time", event.timestamp],
@@ -523,6 +653,13 @@ const wait = Command.make("wait", {
           projection,
         );
       }
+      if (result.resultTerminal === "unconfirmed") {
+        return yield* messageLifecycleError(
+          "message_delivery_unconfirmed",
+          `Delivery of message ${projection.id} could not be confirmed.`,
+          projection,
+        );
+      }
       if (json) return yield* printJson(projection);
       yield* printMessage(projection);
     }).pipe(json ? Effect.provideService(References.MinimumLogLevel, "None") : identity),
@@ -541,31 +678,15 @@ const deliveries = deriveOverride(
         yield* printFields([
           ["Message ID", data.id],
           ["Status", data.status],
-          ["Skipped recipients", skippedRecipientsLine(data)],
         ]);
-        for (const item of data.items) {
-          yield* printFields([
-            ["Recipient", item.recipient],
-            ["Status", item.status],
-            ["Queued", item.queuedAt],
-            ["Provider accepted", item.sentAt],
-            ["Delivered", item.deliveredAt],
-            ["Read", item.readAt],
-            ["Failed", item.failedAt],
-            ["Failure", item.error?.message],
-          ]);
+        if ("kind" in data) {
+          for (const attempt of data.attempts) {
+            yield* printAttempts([attempt]);
+            yield* printChannelDeliveries(attempt.deliveries);
+          }
+        } else {
+          yield* printChannelDeliveries(data);
         }
-        for (const endpoint of data.reply.endpoints)
-          yield* printFields([
-            ["Reply to", endpoint.address],
-            ["Mailbox ID", endpoint.mailboxId],
-          ]);
-        if (data.reply.received !== null)
-          yield* printFields([
-            ["Reply received", data.reply.received.receivedAt],
-            ["Reply message ID", data.reply.received.messageId],
-            ["Mailbox thread ID", data.reply.received.thread?.threadId],
-          ]);
       }),
   },
 ).pipe(
@@ -574,8 +695,37 @@ const deliveries = deriveOverride(
   ),
 );
 
+const printChannelDeliveries = Effect.fnUntraced(function* (
+  data: Exclude<MessageDeliveries, { readonly kind: "ordered" }>,
+) {
+  yield* printFields([["Skipped recipients", skippedRecipientsLine(data)]]);
+  for (const item of data.items) {
+    yield* printFields([
+      ["Recipient", item.recipient],
+      ["Status", item.status],
+      ["Queued", item.queuedAt],
+      ["Provider accepted", item.sentAt],
+      ["Delivered", item.deliveredAt],
+      ["Read", item.readAt],
+      ["Failed", item.failedAt],
+      ["Failure", item.error?.message],
+    ]);
+  }
+  for (const endpoint of data.reply.endpoints)
+    yield* printFields([
+      ["Reply to", endpoint.address],
+      ["Mailbox ID", endpoint.mailboxId],
+    ]);
+  if (data.reply.received !== null)
+    yield* printFields([
+      ["Reply received", data.reply.received.receivedAt],
+      ["Reply message ID", data.reply.received.messageId],
+      ["Mailbox thread ID", data.reply.received.thread?.threadId],
+    ]);
+});
+
 export const messagesCommand = Command.make("messages").pipe(
   Command.withDescription("Inspect messages and their lifecycle"),
   Command.withExamples([{ command: "samva messages list --channel email --json" }]),
-  Command.withSubcommands([list, get, deliveries, events, wait]),
+  Command.withSubcommands([send, list, get, deliveries, events, wait]),
 );
