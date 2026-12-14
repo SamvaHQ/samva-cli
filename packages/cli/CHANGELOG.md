@@ -1,3 +1,24 @@
+## @samva/cli@0.59.0
+
+### Correlate Journey deliveries with your own records
+
+`events.create` and batch accept an optional opaque `correlationRef` (1 to 128 characters, no
+personal data). It never deduplicates events or affects enrollment. The run it starts reports
+`trigger.correlationRef`, and that run's message webhooks, including `message.outcome`, carry
+`data.journey` with `journeyId`, `runId`, `nodeId`, `triggerEventId`, `enrollmentKey` and the
+reference from the first event. `samva events send` prints it.
+
+### Update the CLI template parser
+
+`samva templates add` now uses Babel 8.1.7 to read the `defineTemplate` ID from your template file.
+
+### Read a WhatsApp signup's status by its session
+
+Save `sessionId` before calling `completeSignupSession`, which returns `202` with that ID.
+In the `getSignupSessionStatus` path, replace `signupId` with `sessionId`. If you lose the response,
+check the status. Retrying completion returns `409`. If the status is `unconfirmed`, WhatsApp
+hasn’t confirmed registration. Check the number before signing up again.
+
 ## @samva/cli@0.58.0
 
 ### Require a WhatsApp category for a journey step

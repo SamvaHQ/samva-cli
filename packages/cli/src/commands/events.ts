@@ -77,6 +77,7 @@ const send = deriveOverride(
         ["Name", event.name],
         ["Source", event.source],
         ["Properties", JSON.stringify(event.properties)],
+        ["Correlation ref", event.correlationRef],
         ["Occurred", event.occurredAt],
         ["Recorded", event.recordedAt],
       ]),
