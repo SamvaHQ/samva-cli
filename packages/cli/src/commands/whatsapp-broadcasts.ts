@@ -1,3 +1,4 @@
+import { CampaignResponse, CampaignRunResponse } from "@samva/contracts/campaigns/group";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -7,6 +8,7 @@ import { identity } from "effect/Function";
 import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as WhatsApp from "samva/effect/whatsapp";
 
 import { SamvaCliError, toCliApiError } from "../errors";
@@ -131,28 +133,39 @@ export const whatsappBroadcastPayload = (input: WhatsAppBroadcastInput) => ({
   },
 });
 
-const WireCampaign = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  channel: Schema.String,
-});
+/** The campaign fields the CLI prints, as the API wire carries them. */
+const WireCampaign = Schema.toEncoded(
+  Schema.Struct(Struct.pick(CampaignResponse.fields, ["id", "name", "channel"])),
+);
 
-const WireRun = Schema.Struct({
-  id: Schema.String,
-  campaignId: Schema.String,
-  status: Schema.String,
-  scheduledFor: Schema.String,
-  totalRecipients: Schema.Finite,
-  dispatchedCount: Schema.Finite,
-  failedCount: Schema.Finite,
-  skippedCount: Schema.Finite,
-  skippedReasons: Schema.Array(Schema.Struct({ reason: Schema.String, count: Schema.Finite })),
-  pendingCount: Schema.Finite,
-  estimatedCompletionAt: Schema.NullOr(Schema.String),
-  holdReason: Schema.NullOr(Schema.String),
-  holdUntil: Schema.NullOr(Schema.String),
-  capacityWarning: Schema.NullOr(Schema.String),
-});
+const runFields = CampaignRunResponse.fields;
+
+/**
+ * The run fields the CLI prints, as the API wire carries them, in the order `--json` prints them.
+ * Status and skip reason stay open strings: the API adds values over time, and an installed CLI
+ * prints an unfamiliar one as the API sent it rather than refusing the whole run.
+ */
+const WireRun = Schema.toEncoded(
+  Schema.Struct({
+    ...Struct.pick(runFields, ["id", "campaignId"]),
+    status: Schema.String,
+    ...Struct.pick(runFields, [
+      "scheduledFor",
+      "totalRecipients",
+      "dispatchedCount",
+      "failedCount",
+      "skippedCount",
+    ]),
+    skippedReasons: Schema.Array(Schema.Struct({ reason: Schema.String, count: Schema.Finite })),
+    ...Struct.pick(runFields, [
+      "pendingCount",
+      "estimatedCompletionAt",
+      "holdReason",
+      "holdUntil",
+      "capacityWarning",
+    ]),
+  }),
+);
 
 const decode =
   <S extends Schema.Decoder<unknown>>(schema: S, what: string) =>

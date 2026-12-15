@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import type { JourneyRun } from "@samva/contracts/journeys/group";
 
 import { createTestServer } from "./support/http-server";
 import { runCli } from "./support/run-cli";
@@ -26,8 +27,9 @@ const journey = {
   createdAt: AT,
   updatedAt: AT,
 };
-const run = (n: number) => ({
+const run = (n: number): typeof JourneyRun.Encoded => ({
   id: `jrun_7q2xk9mvt4znw8r${n}`,
+  namespaceId: null,
   journeyId: id,
   version: 1,
   contactId: "contact_7q2xk9mvt4znw8rh",
@@ -38,7 +40,12 @@ const run = (n: number) => ({
   currentNodeId: "done",
   holdReason: null,
   holdUntil: null,
-  trigger: { eventId: "cevt_7q2xk9mvt4znw8rh", eventName: "contact.created", properties: {} },
+  trigger: {
+    eventId: "cevt_7q2xk9mvt4znw8rh",
+    eventName: "contact.created",
+    properties: {},
+    correlationRef: null,
+  },
   enteredAt: AT,
   endedAt: null,
 });
@@ -326,7 +333,12 @@ describe("journeys CLI HTTP boundary", () => {
       "--jsonl",
     ]);
     expect(result.code).toBe(0);
-    expect(result.stdout.trim().split("\n")).toHaveLength(2);
+    expect(
+      result.stdout
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line).data),
+    ).toEqual([run(1), run(2)]);
     expect(requests[0]?.url.searchParams.get("status")).toBe("active");
     expect(requests[1]?.url.searchParams.get("cursor")).toBe("next-page");
   });

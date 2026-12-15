@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import type { ContactEvent } from "@samva/contracts/events/group";
 
 import { createTestServer } from "./support/http-server";
 import { runCli } from "./support/run-cli";
@@ -14,13 +15,21 @@ const event = {
   name: "trial.started",
   source: "api",
   properties: { plan: "starter" },
+  correlationRef: "trial-fixture-42",
   occurredAt: "2026-10-13T00:00:00.000Z",
   recordedAt: "2026-10-13T00:00:01.000Z",
+} satisfies typeof ContactEvent.Encoded;
+const laterEvent: typeof ContactEvent.Encoded = {
+  ...event,
+  id: "cevt_7q2xk9mvt4znw8rj",
+  name: "trial.ended",
+  correlationRef: null,
 };
 const payload = {
   contact: { email: "ada@example.com" },
   name: event.name,
   properties: event.properties,
+  correlationRef: event.correlationRef,
 };
 let configHome: string;
 let apiUrl: string;
@@ -51,7 +60,7 @@ beforeEach(async () => {
     if (second && failSecond)
       return reply(403, { _tag: "ForbiddenError", message: "Contacts read permission required" });
     return reply(200, {
-      items: [{ ...event, name: second ? "trial.ended" : event.name }],
+      items: [second ? laterEvent : event],
       nextCursor: second ? null : "next-page",
     });
   });
@@ -135,7 +144,16 @@ describe("contact events CLI HTTP boundary", () => {
   it("prints all receipt facts in human mode", async () => {
     const result = await cli(["events", "send", "--data", JSON.stringify(payload)]);
     expect(result.code).toBe(0);
-    for (const value of [event.id, id, event.name, event.source, JSON.stringify(event.properties)])
+    for (const value of [
+      event.id,
+      id,
+      event.name,
+      event.source,
+      JSON.stringify(event.properties),
+      event.correlationRef,
+      event.occurredAt,
+      event.recordedAt,
+    ])
       expect(result.stdout).toContain(value);
   });
   it("forwards limit and cursor and returns one bounded page", async () => {
@@ -165,8 +183,8 @@ describe("contact events CLI HTTP boundary", () => {
       result.stdout
         .trim()
         .split("\n")
-        .map((line) => JSON.parse(line).data.name),
-    ).toEqual(["trial.started", "trial.ended"]);
+        .map((line) => JSON.parse(line).data),
+    ).toEqual([event, laterEvent]);
     expect(requests).toHaveLength(2);
   });
   it("preserves streamed data and fails honestly when a later page is forbidden", async () => {

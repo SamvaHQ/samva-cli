@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
 import { printJson, printJsonDocument } from "../src/lib/output";
-import { emailDomainFixture } from "./support/fixtures";
+import { emailDomainFixture, readyDefaultSender } from "./support/fixtures";
 import { runCli } from "./support/run-cli";
 
 // Human mode is formatted text. A command that prints a bare JSON document there fails the
@@ -183,10 +183,7 @@ const routes: Record<string, unknown> = {
     success: true,
     message: "Default sending domain set",
   },
-  "POST /v1/email/senders/sender_1234567890abcdef/default": {
-    success: true,
-    message: "Organization default sender set",
-  },
+  "POST /v1/email/senders/sender_1234567890abcdef/default": readyDefaultSender,
 };
 
 let server: Server;

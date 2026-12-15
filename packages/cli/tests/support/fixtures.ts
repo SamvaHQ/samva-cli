@@ -1,4 +1,5 @@
 import type { EmailDomain } from "@samva/contracts/email/group";
+import type { EmailSetDefaultSender200 } from "samva/effect/email";
 
 /**
  * One `EmailDomain` list row as the API encodes it. Fake servers build domains here so a field
@@ -21,3 +22,9 @@ export const emailDomainFixture = (
   updatedAt: "2026-07-01T00:00:00.000Z",
   ...overrides,
 });
+
+export const readyDefaultSender = {
+  success: true,
+  message: "Default sender set",
+  sendable: true,
+} satisfies typeof EmailSetDefaultSender200.Encoded;

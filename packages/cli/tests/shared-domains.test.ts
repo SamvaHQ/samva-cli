@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@effect/vitest";
 
-import { emailDomainFixture } from "./support/fixtures";
+import { emailDomainFixture, readyDefaultSender } from "./support/fixtures";
 import { createTestServer } from "./support/http-server";
 import { runCli } from "./support/run-cli";
 
@@ -23,7 +23,7 @@ const server = createTestServer(async (req, res) => {
   if (req.method === "GET") body = { items: [domain], nextCursor: null };
   else if (req.method === "PATCH" && req.url!.startsWith("/v1/email/senders/"))
     body = { success: true, message: "Sender updated" };
-  else if (req.url!.endsWith("/default")) body = { success: true, message: "Default sender set" };
+  else if (req.url!.endsWith("/default")) body = readyDefaultSender;
   else if (req.method === "PATCH")
     body = {
       id,
@@ -140,6 +140,7 @@ describe("shared domains", () => {
   it("sets the credential scope's default with an empty selection payload", async () => {
     const result = await run(["senders", "set-default", "sender_1234567890123456", "--json"]);
     expect(result.code, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout).data).toEqual(readyDefaultSender);
     expect(requests).toEqual([
       {
         method: "POST",
@@ -158,6 +159,7 @@ describe("shared domains", () => {
       "--json",
     ]);
     expect(result.code, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout).data).toEqual(readyDefaultSender);
     expect(requests).toEqual([
       {
         method: "POST",
