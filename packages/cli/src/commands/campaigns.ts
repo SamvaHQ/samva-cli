@@ -1,5 +1,5 @@
 import { IssuePin } from "@samva/core/contacts/issues";
-import { contactLabel } from "@samva/core/contacts/summary";
+import { contactReferenceLabel } from "@samva/core/contacts/summary";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -1237,7 +1237,7 @@ const runRecipients = deriveOverride(
               "Contact",
               recipient.contact === null
                 ? recipient.contactId
-                : `${contactLabel(recipient.contact)} (${recipient.contactId})`,
+                : `${contactReferenceLabel(recipient.contact) ?? "Unnamed contact"} (${recipient.contactId})`,
             ],
             ["Status", recipient.status],
             ["Message ID", recipient.messageId],

@@ -23,6 +23,7 @@ const summary = (id: string, slug: string, channel: string) => ({
   namespaceId: null,
   shared: false,
   entryPath: `templates/${slug}.tsx`,
+  mailboxHistory: null,
   status: "draft",
   isActive: true,
   publishedAt: null,

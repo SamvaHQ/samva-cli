@@ -1138,6 +1138,12 @@ const threads = deriveOverride("threads", threadsFlags, {
   ]),
 );
 const allThreadsFlags = {
+  includeReplyEvidence: Flag.Boolean("include-reply-evidence").pipe(
+    Flag.withDescription(
+      "Show who owes a reply and whether the caller wrote the last outbound email",
+    ),
+    Flag.withDefault(false),
+  ),
   mailboxId: Flag.String("mailbox-id").pipe(Flag.withSchema(MailboxId), Flag.atLeast(0)),
   kind: Flag.Literals("kind", ["personal", "shared"]).pipe(Flag.optional),
   state: Flag.Literals("state", ["active", "done"]).pipe(Flag.optional),
@@ -1165,6 +1171,7 @@ const allThreadsFlags = {
   json: jsonFlag,
 };
 const allThreadsRequest = ({
+  includeReplyEvidence,
   mailboxId,
   kind,
   state,
@@ -1180,6 +1187,7 @@ const allThreadsRequest = ({
   after,
   before,
 }: Command.Command.Config.Infer<typeof allThreadsFlags>) => ({
+  includeReplyEvidence: includeReplyEvidence ? true : undefined,
   mailboxId: mailboxId.length ? mailboxId : undefined,
   kind: Option.getOrUndefined(kind),
   state: Option.getOrUndefined(state),
@@ -1201,6 +1209,7 @@ const allThreads = deriveOverride("all-threads", allThreadsFlags, {
     getMailboxJson(
       "Could not list threads",
       `/v1/mailboxes/threads${searchParams({
+        includeReplyEvidence: request.includeReplyEvidence,
         mailboxId: request.mailboxId,
         kind: request.kind,
         state: request.state,
@@ -1232,6 +1241,18 @@ const allThreads = deriveOverride("all-threads", allThreadsFlags, {
           ["Address", item.mailbox.address],
           ["Kind", item.mailbox.kind],
         ]);
+        if (item.replyEvidence) {
+          const { waitingOn, reason, authoredByCaller, outboundMessageId } = item.replyEvidence;
+          yield* printFields([
+            ["Waiting on", waitingOn === "review" ? "Review needed" : waitingOn],
+            ["Reason", reason],
+            ["Last outbound", outboundMessageId],
+            [
+              "Authored by caller",
+              authoredByCaller === null ? "unknown" : authoredByCaller ? "yes" : "no",
+            ],
+          ]);
+        }
         yield* printThread(item);
       }
       if (data.nextCursor !== null) yield* printFields([["Next cursor", data.nextCursor]]);

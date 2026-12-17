@@ -1,4 +1,4 @@
-import { contactLabel } from "@samva/core/contacts/summary";
+import { contactReferenceLabel } from "@samva/core/contacts/summary";
 import { JourneyDefinition } from "@samva/core/journeys/definition";
 import { Effect, FileSystem, Schema } from "effect";
 import * as Argument from "effect/cli/Argument";
@@ -460,7 +460,7 @@ const printRun = (run: {
   readonly journeyId: string;
   readonly version: number;
   readonly contactId: string;
-  readonly contact: Parameters<typeof contactLabel>[0] | null;
+  readonly contact: Parameters<typeof contactReferenceLabel>[0] | null;
   readonly status: string;
   readonly exitReason: string | null;
   readonly failureReason: string | null;
@@ -476,7 +476,9 @@ const printRun = (run: {
     ["Version", run.version],
     [
       "Contact",
-      run.contact === null ? run.contactId : `${contactLabel(run.contact)} (${run.contactId})`,
+      run.contact === null
+        ? run.contactId
+        : `${contactReferenceLabel(run.contact) ?? "Unnamed contact"} (${run.contactId})`,
     ],
     ["Status", run.status],
     ["Exit reason", run.exitReason],

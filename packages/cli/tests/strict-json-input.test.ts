@@ -227,6 +227,45 @@ describe("CLI JSON request validation", () => {
     expect(requests).toEqual([]);
   });
 
+  it.each([
+    ['{"mailboxHistory":null}', { mailboxHistory: null }],
+    [
+      '{"mailboxHistory":{"visibility":"excluded"}}',
+      { mailboxHistory: { visibility: "excluded" } },
+    ],
+  ])("carries template mailbox history %s exactly", async (input, data) => {
+    const result = await cli([
+      "templates",
+      "update",
+      "tmpl_1234567890123456",
+      "--data",
+      input,
+      "--dry-run",
+      "--json",
+    ]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout).data.request).toEqual({ data });
+    expect(requests).toEqual([]);
+  });
+
+  it.each([
+    ['{"mailboxHistoryExcluded":true}', "mailboxHistoryExcluded"],
+    ['{"mailboxHistory":{"visibility":"off"}}', "mailboxHistory"],
+  ])("refuses template mailbox history %s before any HTTP request", async (input, field) => {
+    const result = await cli([
+      "templates",
+      "update",
+      "tmpl_1234567890123456",
+      "--data",
+      input,
+      "--json",
+    ]);
+    expect(result.code).not.toBe(0);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain(field);
+    expect(requests).toEqual([]);
+  });
+
   it("accepts template updates with the shared flag merged into the request", async () => {
     const result = await cli([
       "templates",

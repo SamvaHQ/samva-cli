@@ -16,6 +16,7 @@ const template = {
   namespaceId: null,
   shared: false,
   entryPath: "templates/welcome.tsx",
+  mailboxHistory: null,
   name: "Welcome",
   slug: "welcome",
   familyId: null,

@@ -20,7 +20,7 @@ describe("derived CLI request contracts", () => {
       organizationId: "org_1234567890123456",
       integrationId: "intg_1234567890123456",
       contactId,
-      contact: { id: contactId, name: "Ada", displayName: "Ada Lovelace" },
+      contact: { id: contactId, name: "Ada", displayName: "Ada Lovelace", label: "Ada Lovelace" },
       accountId: "intgacct_1234567890123456",
       provider: "google",
       info: {},

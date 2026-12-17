@@ -33,7 +33,12 @@ const run = (n: number): typeof JourneyRun.Encoded => ({
   journeyId: id,
   version: 1,
   contactId: "contact_7q2xk9mvt4znw8rh",
-  contact: { id: "contact_7q2xk9mvt4znw8rh", name: "Ada", displayName: "Ada Lovelace" },
+  contact: {
+    id: "contact_7q2xk9mvt4znw8rh",
+    name: "Ada",
+    displayName: "Ada Lovelace",
+    label: "Ada Lovelace",
+  },
   status: "active",
   exitReason: null,
   failureReason: null,

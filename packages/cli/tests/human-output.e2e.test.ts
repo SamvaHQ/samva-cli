@@ -67,6 +67,7 @@ const template = {
   shared: false,
   projectId: "tproj_1234567890abcdef",
   entryPath: "templates/welcome.tsx",
+  mailboxHistory: null,
   name: "Welcome",
   slug: "welcome",
   familyId: null,

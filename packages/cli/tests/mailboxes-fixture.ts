@@ -55,6 +55,7 @@ export const emailDraft = {
   text: "Hi",
   attachments: [],
   forwarded: null,
+  quotedMessage: null,
 };
 export const reviewRound = 2;
 export const endpoint = {

@@ -1,3 +1,13 @@
+## @samva/cli-darwin-x64@0.60.0
+
+### See who owes a reply and draft a follow-up
+
+Use `includeReplyEvidence` on `listOrganizationThreads` or run
+`samva mailboxes all-threads --include-reply-evidence`. For an unanswered email you sent, pass
+`followUp` with the thread version and a request key to `createDraft`. Samva addresses the draft
+to the original recipient. To send it, supply the reviewed `draftRevision` and an idempotency key.
+If a reply arrives first, Samva blocks the send.
+
 ## @samva/cli-darwin-x64@0.59.0
 
 ### Correlate Journey deliveries with your own records

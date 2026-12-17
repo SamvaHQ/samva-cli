@@ -1,4 +1,5 @@
 // Sharing flags must survive real CLI parsing and the generated SDK's HTTP serialization.
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -34,6 +35,7 @@ const server = createTestServer(async (req, res) => {
       topicId: null,
       footerEnabled: null,
       brandSlug: null,
+      mailboxHistory: null,
     };
   else body = { ...domain, verifiedAt: null, dnsRecords: [] };
   res.writeHead(req.method === "POST" && req.url === "/v1/email/domains" ? 201 : 200, {
@@ -93,6 +95,148 @@ it("previews, sets, and clears sender metadata through the CLI", async () => {
       body: { name: null, replyToEmails: null },
     },
   ]);
+});
+
+describe("sender mailbox history", () => {
+  const senderId = "sender_1234567890123456";
+  const mailboxId = "mbx_1234567890abcdef";
+  const cases: Array<[string[], unknown]> = [
+    [
+      ["--mailbox-history", "full_history", "--history-mailbox", mailboxId],
+      { visibility: "full_history", mailboxId },
+    ],
+    [
+      ["--mailbox-history", "on_reply", "--history-mailbox", mailboxId],
+      { visibility: "on_reply", mailboxId },
+    ],
+    [["--mailbox-history", "off"], { visibility: "off" }],
+    [["--mailbox-history", "excluded"], { visibility: "excluded" }],
+    [["--mailbox-history", "inherit"], null],
+  ];
+
+  it.each(cases)("previews and sends %j as exactly that choice", async (flags, mailboxHistory) => {
+    const preview = await run(["senders", "update", senderId, ...flags, "--dry-run", "--json"]);
+    expect(preview.code, preview.stderr).toBe(0);
+    const data = JSON.parse(preview.stdout).data;
+    expect(data).toMatchObject({ dryRun: true, id: senderId });
+    expect(data.mailboxHistory).toEqual(mailboxHistory);
+    expect(requests).toEqual([]);
+
+    const sent = await run(["senders", "update", senderId, ...flags, "--json"]);
+    expect(sent.code, sent.stderr).toBe(0);
+    expect(requests).toEqual([
+      { method: "PATCH", path: `/v1/email/senders/${senderId}`, body: { mailboxHistory } },
+    ]);
+  });
+
+  it("omits mailbox history when the flag is absent", async () => {
+    const sent = await run(["senders", "update", senderId, "--name", "Support", "--json"]);
+    expect(sent.code, sent.stderr).toBe(0);
+    expect(requests).toEqual([
+      { method: "PATCH", path: `/v1/email/senders/${senderId}`, body: { name: "Support" } },
+    ]);
+  });
+
+  it("renders the choice in the human dry-run preview", async () => {
+    const preview = await run([
+      "senders",
+      "update",
+      senderId,
+      "--mailbox-history",
+      "on_reply",
+      "--history-mailbox",
+      mailboxId,
+      "--dry-run",
+    ]);
+    expect(preview.code, preview.stderr).toBe(0);
+    expect(preview.stdout).toContain(`on_reply in ${mailboxId}`);
+    const inherit = await run([
+      "senders",
+      "update",
+      senderId,
+      "--mailbox-history",
+      "inherit",
+      "--dry-run",
+    ]);
+    expect(inherit.stdout).toContain("(inherit domain)");
+  });
+
+  it.each([
+    [["--mailbox-history", "full_history"], "sender_history_mailbox_required"],
+    [["--mailbox-history", "on_reply"], "sender_history_mailbox_required"],
+    [
+      ["--mailbox-history", "off", "--history-mailbox", mailboxId],
+      "sender_history_mailbox_unexpected",
+    ],
+    [
+      ["--mailbox-history", "inherit", "--history-mailbox", mailboxId],
+      "sender_history_mailbox_unexpected",
+    ],
+    [["--history-mailbox", mailboxId], "sender_history_mailbox_unexpected"],
+    [[], "sender_update_requires_fields"],
+    [["--mailbox-history", "always"], "mailbox-history"],
+  ])("refuses %j with a usage error before any request", async (flags, reason) => {
+    const refused = await run(["senders", "update", senderId, ...flags, "--json"]);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain(reason);
+    expect(requests).toEqual([]);
+  });
+});
+
+// The SDK's published OpenAPI document is the contract the flag must mirror: every sender
+// visibility is a choice, a variant that requires mailboxId requires --history-mailbox, and
+// `inherit` (null) is the only CLI-only spelling.
+describe("sender mailbox history parity with the published SDK", () => {
+  interface Variant {
+    readonly properties: {
+      readonly visibility: { readonly $ref?: string; readonly enum?: string[] };
+    };
+    readonly required: ReadonlyArray<string>;
+  }
+  const schemas = JSON.parse(
+    readFileSync(new URL("openapi.json", import.meta.resolve("samva/package.json")), "utf8"),
+  ).components.schemas;
+  const variants = (schemas.SenderMailboxHistoryChoice.anyOf as Variant[]).flatMap((variant) => {
+    const { $ref, enum: literals } = variant.properties.visibility;
+    const visibilities: string[] = $ref
+      ? schemas[$ref.replace("#/components/schemas/", "")].enum
+      : literals!;
+    return visibilities.map((visibility) => ({
+      visibility,
+      named: variant.required.includes("mailboxId"),
+    }));
+  });
+  const senderId = "sender_1234567890123456";
+  const mailboxId = "mbx_1234567890abcdef";
+
+  it("offers exactly the contract's visibilities plus inherit", async () => {
+    const help = await run(["senders", "update", "--help", "--json"]);
+    expect(help.code, help.stderr).toBe(0);
+    const flag = JSON.parse(help.stdout).data.flags.find(
+      (candidate: { name: string }) => candidate.name === "mailbox-history",
+    );
+    const choices = [...variants.map(({ visibility }) => visibility), "inherit"];
+    expect(flag.description).toContain(`(choices: ${choices.join(", ")})`);
+  });
+
+  it.each(variants)("sends $visibility in the contract's shape", async ({ visibility, named }) => {
+    const flags = ["senders", "update", senderId, "--mailbox-history", visibility, "--json"];
+    const bare = await run(flags);
+    const withMailbox = await run([...flags, "--history-mailbox", mailboxId]);
+    const [accepted, refused] = named ? [withMailbox, bare] : [bare, withMailbox];
+    expect(accepted.code, accepted.stderr).toBe(0);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain(
+      named ? "sender_history_mailbox_required" : "sender_history_mailbox_unexpected",
+    );
+    expect(requests).toEqual([
+      {
+        method: "PATCH",
+        path: `/v1/email/senders/${senderId}`,
+        body: { mailboxHistory: named ? { visibility, mailboxId } : { visibility } },
+      },
+    ]);
+  });
 });
 
 describe("shared domains", () => {

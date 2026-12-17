@@ -26,6 +26,7 @@ const template = (id: string, slug: string) => ({
   shared: false,
   projectId: PROJECT_ID,
   entryPath: slug === "invitation" ? `emails/${slug}.tsx` : `templates/${slug}.tsx`,
+  mailboxHistory: null,
   name: slug,
   slug,
   familyId: null,

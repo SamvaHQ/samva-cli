@@ -20,6 +20,7 @@ const template = {
   namespaceId: null,
   shared: false,
   entryPath: "templates/welcome.tsx",
+  mailboxHistory: null,
   status: "draft",
   publishedAt: null,
   brand: null,

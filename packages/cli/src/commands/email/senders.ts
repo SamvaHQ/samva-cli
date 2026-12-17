@@ -1,3 +1,8 @@
+import {
+  isMailboxHistoryRecording,
+  MAILBOX_HISTORY_RECORDING_VALUES,
+  SENDER_MAILBOX_HISTORY_VISIBILITY_VALUES,
+} from "@samva/core/email/mailbox-history";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -217,6 +222,46 @@ const check = deriveOverride(
   ]),
 );
 
+// The sender's visibilities come from the contract schema. `inherit` is the CLI's spelling of
+// null, so the sender follows its domain again; omitting the flag sends nothing.
+const MAILBOX_HISTORY_FLAG_CHOICES = [
+  ...SENDER_MAILBOX_HISTORY_VISIBILITY_VALUES,
+  "inherit",
+] as const;
+type MailboxHistoryFlag = (typeof MAILBOX_HISTORY_FLAG_CHOICES)[number];
+
+const mailboxHistoryChoice = (
+  choice: MailboxHistoryFlag | undefined,
+  mailboxId: string | undefined,
+) =>
+  Effect.gen(function* () {
+    if (isMailboxHistoryRecording(choice)) {
+      if (mailboxId !== undefined) return { visibility: choice, mailboxId };
+      return yield* new CliUsageError({
+        code: "sender_history_mailbox_required",
+        message: `--mailbox-history ${choice} records sends in a shared mailbox. Pass --history-mailbox <mailbox-id>; samva mailboxes list shows them.`,
+      });
+    }
+    if (mailboxId !== undefined)
+      return yield* new CliUsageError({
+        code: "sender_history_mailbox_unexpected",
+        message: `--history-mailbox applies only with --mailbox-history ${MAILBOX_HISTORY_RECORDING_VALUES.join(" or ")}.`,
+      });
+    if (choice === undefined) return undefined;
+    if (choice === "inherit") return null;
+    return { visibility: choice };
+  });
+
+const mailboxHistoryLabel = (
+  history: { readonly visibility: string; readonly mailboxId?: string } | null | undefined,
+) => {
+  if (history === undefined) return undefined;
+  if (history === null) return "(inherit domain)";
+  return history.mailboxId === undefined
+    ? history.visibility
+    : `${history.visibility} in ${history.mailboxId}`;
+};
+
 const update = deriveOverride(
   "update",
   {
@@ -229,6 +274,18 @@ const update = deriveOverride(
       Flag.withDescription("Comma-separated Reply-To addresses. Pass an empty string to inherit"),
       Flag.optional,
     ),
+    mailboxHistory: Flag.Literals("mailbox-history", MAILBOX_HISTORY_FLAG_CHOICES).pipe(
+      Flag.withDescription(
+        "Mailbox history for this sender's sends: full_history or on_reply records them in --history-mailbox, off records none, excluded keeps them out and no send can override it, inherit follows the domain",
+      ),
+      Flag.optional,
+    ),
+    historyMailbox: Flag.String("history-mailbox").pipe(
+      Flag.withDescription(
+        "Shared mailbox id that keeps the history (required with full_history or on_reply). Needs configure permission on a mailbox every namespace the sender sends from can reach",
+      ),
+      Flag.optional,
+    ),
     dryRun: Flag.Boolean("dry-run").pipe(
       Flag.withDescription("Print the planned change without calling the API"),
       Flag.withDefault(false),
@@ -236,44 +293,55 @@ const update = deriveOverride(
     json: jsonFlag,
   },
   {
-    prepare: ({ id, name, replyTo }) =>
+    prepare: ({ id, name, replyTo, mailboxHistory, historyMailbox }) =>
       Effect.gen(function* () {
         const displayName = Option.getOrUndefined(name);
         const addresses = Option.getOrUndefined(replyTo)?.trim();
-        if (displayName === undefined && addresses === undefined)
+        const history = yield* mailboxHistoryChoice(
+          Option.getOrUndefined(mailboxHistory),
+          Option.getOrUndefined(historyMailbox),
+        );
+        if (displayName === undefined && addresses === undefined && history === undefined)
           return yield* new CliUsageError({
             code: "sender_update_requires_fields",
             message:
-              'Pass --name or --reply-to. Example: samva email senders update sender_1234567890abcdef --name "Store support"',
+              'Pass --name, --reply-to, or --mailbox-history. Example: samva email senders update sender_1234567890abcdef --name "Store support"',
           });
         return {
           id,
           name: displayName === "" ? null : displayName,
           replyToEmails:
             addresses === "" ? null : addresses?.split(",").map((address) => address.trim()),
+          mailboxHistory: history,
         };
       }),
     call: (request) => Email.updateSender(request),
     failure: "Could not update sender",
     preview: {
       data: (request) => ({ dryRun: true, action: "email.senders.update", ...request }),
-      render: ({ id, name, replyToEmails }) =>
+      render: ({ id, name, replyToEmails, mailboxHistory }) =>
         printFields([
           ["[dry-run] Sender", id],
           ["Display name", name === null ? "(clear)" : name],
           ["Reply-To", replyToEmails === null ? "(inherit)" : replyToEmails?.join(", ")],
+          ["Mailbox history", mailboxHistoryLabel(mailboxHistory)],
         ]),
     },
     render: (_data, _input, request) => Console.log(`Updated sender ${request.id}.`),
   },
 ).pipe(
-  Command.withDescription("Update a sender's display name or Reply-To addresses"),
+  Command.withDescription("Update a sender's display name, Reply-To addresses, or mailbox history"),
   Command.withExamples([
     {
       command:
         'samva email senders update sender_1234567890abcdef --name "Store support" --dry-run',
     },
     { command: "samva email senders update sender_1234567890abcdef --reply-to help@example.com" },
+    {
+      command:
+        "samva email senders update sender_1234567890abcdef --mailbox-history full_history --history-mailbox mbx_1234567890abcdef",
+      description: "Show every send from this sender in a shared mailbox's Automated history",
+    },
   ]),
 );
 

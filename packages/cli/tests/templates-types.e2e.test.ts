@@ -39,6 +39,7 @@ const template = (input: {
   channel: "email",
   projectId: "tproj_1234567890abcdef",
   entryPath: `templates/${input.slug}.tsx`,
+  mailboxHistory: null,
   status: input.publicationId === null ? "draft" : "published",
   isActive: true,
   publishedAt: input.publicationId === null ? null : now,

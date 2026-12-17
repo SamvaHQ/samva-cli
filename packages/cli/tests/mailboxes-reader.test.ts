@@ -60,6 +60,28 @@ describe("mailbox command HTTP contracts", () => {
     });
     expect(JSON.parse(result.stdout)).toEqual(response);
   });
+  it("requests reply evidence only when asked and preserves it in JSON and human output", async () => {
+    const replyEvidence = {
+      waitingOn: "them",
+      reason: "outbound",
+      authoredByCaller: true,
+      latestMessageId: messageId,
+      outboundMessageId: messageId,
+      version: "a".repeat(64),
+    };
+    const mailbox = { id: mailboxId, address: "sales@example.com", kind: "shared" };
+    const page = { items: [{ ...thread, mailbox, replyEvidence }], nextCursor: null };
+    const args = ["all-threads", "--folder", "sent", "--include-reply-evidence"];
+    const json = await run([...args, "--json"], page);
+    expect(json.code, json.stderr).toBe(0);
+    const url = new URL(mailboxState.requests[0]!.path, mailboxState.apiUrl);
+    expect(url.searchParams.get("includeReplyEvidence")).toBe("true");
+    expect(JSON.parse(json.stdout)).toEqual(page);
+    const human = await run(args, page);
+    expect(human.code, human.stderr).toBe(0);
+    expect(human.stdout).toContain("Waiting on");
+    expect(human.stdout).toContain(messageId);
+  });
   it.each([["threads", mailboxId], ["all-threads"]])(
     "forwards wake order from %s",
     async (...command) => {

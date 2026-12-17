@@ -1,4 +1,4 @@
-import { ContactSummary, contactLabel } from "@samva/core/contacts/summary";
+import { ContactSummary, contactReferenceLabel } from "@samva/core/contacts/summary";
 import { Console, Effect, Predicate, Schema } from "effect";
 
 import { objectRows, printFields, printJson, printJsonLine } from "../output";
@@ -18,7 +18,12 @@ const row = (value: unknown) =>
 export const contactConnectionRow = (value: unknown) => {
   const fields = row(value);
   const contact = Predicate.isObject(value) ? value.contact : null;
-  return { ...fields, contact: Schema.is(ContactSummary)(contact) ? contactLabel(contact) : null };
+  return {
+    ...fields,
+    contact: Schema.is(ContactSummary)(contact)
+      ? (contactReferenceLabel(contact) ?? "Unnamed contact")
+      : null,
+  };
 };
 
 export const renderHuman = (value: unknown, verdict?: string, tableRow = row) =>
