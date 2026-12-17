@@ -1,3 +1,13 @@
+## @samva/cli-darwin-x64@0.60.1
+
+### Display contact names
+
+Journey runs, campaign recipients, contact connections and group members now include `label`
+in contact summaries. Callers who can read contacts also get `address`. Show `label`, or the
+address when `label` is `null` because the name repeats the address or external ID.
+`listSubscriptions` includes the same `contact` summary for topic subscriptions. The CLI
+displays contacts the same way.
+
 ## @samva/cli-darwin-x64@0.60.0
 
 ### See who owes a reply and draft a follow-up
