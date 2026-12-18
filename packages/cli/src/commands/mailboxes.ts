@@ -33,7 +33,7 @@ import { connectOperation, deriveOverride } from "../lib/derive/curated";
 import {
   mailExecutionContext,
   mailReferenceArguments,
-  mailWebUrl,
+  mailOrigins,
   parseMailReference,
   type MailReference,
 } from "../lib/mail-reference";
@@ -1448,7 +1448,7 @@ const send = Command.make("send", {
             if (dryRun) return yield* previewMailboxDraft(mailbox, payload, json);
             return yield* saveMailboxDraft(
               yield* resolveExecutionContext,
-              yield* mailWebUrl,
+              (yield* mailOrigins).mail,
               mailbox,
               payload,
               json,
@@ -1479,7 +1479,7 @@ const send = Command.make("send", {
           if (dryRun) return yield* previewMailboxDraft(mailbox, payload, json);
           return yield* saveMailboxDraft(
             yield* resolveExecutionContext,
-            yield* mailWebUrl,
+            (yield* mailOrigins).mail,
             mailbox,
             payload,
             json,
@@ -1585,7 +1585,7 @@ const reply = Command.make("reply", {
     },
     {
       command:
-        "samva mailboxes reply 'https://samva.dev/mail/my-org/mbx_1234567890123456?thread=thread_1234567890123456' --text 'Thanks' --draft",
+        "samva mailboxes reply 'https://mail.samva.dev/my-org/mbx_1234567890123456?thread=thread_1234567890123456' --text 'Thanks' --draft",
     },
   ]),
   Command.withHandler(
@@ -1604,11 +1604,11 @@ const reply = Command.make("reply", {
     }) =>
       Effect.gen(function* () {
         yield* checkDraftFlags(draft, dryRun, idempotencyKey);
-        const webUrl = yield* mailWebUrl;
+        const origins = yield* mailOrigins;
         const reference = yield* parseMailReference(
           linkOrMailbox,
           Option.getOrUndefined(resourceId),
-          webUrl,
+          origins,
         );
         const mailbox = reference.mailboxId;
         if (draft && (Option.isSome(template) || Option.isSome(data)))
@@ -1640,7 +1640,7 @@ const reply = Command.make("reply", {
             return yield* usage("reply_draft_requires_email", "--draft saves an email reply.");
           return yield* saveMailboxDraft(
             context,
-            webUrl,
+            origins.mail,
             mailbox,
             {
               ...draftPayload,

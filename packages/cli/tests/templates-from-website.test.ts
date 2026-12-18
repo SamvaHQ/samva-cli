@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "@effect/vitest";
 
-import { editorPath, webOriginForApi } from "../src/commands/templates/from-website-command";
+import { appOriginForApi, editorPath } from "../src/commands/templates/from-website-command";
 import { createTestServer } from "./support/http-server";
 import { runCli } from "./support/run-cli";
 
@@ -107,18 +107,16 @@ const run = (args: ReadonlyArray<string>, env: Record<string, string> = {}) =>
 
 const posted = () => requests.filter((request) => request.path === "/v1/templates/from-website");
 
-describe("webOriginForApi", () => {
-  it("drops the api label and refuses hosts that do not follow it", () => {
-    expect(webOriginForApi("https://api.samva.dev")).toBe("https://samva.dev");
-    expect(webOriginForApi("https://api.samva.localhost")).toBe("https://samva.localhost");
-    expect(webOriginForApi("http://127.0.0.1:4000")).toBeNull();
-    expect(webOriginForApi("not a url")).toBeNull();
+describe("appOriginForApi", () => {
+  it("swaps the api label for the app's and refuses hosts that do not follow it", () => {
+    expect(appOriginForApi("https://api.samva.dev")).toBe("https://app.samva.dev");
+    expect(appOriginForApi("https://api.samva.localhost")).toBe("https://app.samva.localhost");
+    expect(appOriginForApi("http://127.0.0.1:4000")).toBeNull();
+    expect(appOriginForApi("not a url")).toBeNull();
   });
 
-  it("encodes the ask into the editor path", () => {
-    expect(editorPath("acme", "tmpl_1", "a b&c")).toBe(
-      "/dashboard/acme/templates/tmpl_1/edit?ask=a%20b%26c",
-    );
+  it("encodes the ask into the editor's app address", () => {
+    expect(editorPath("acme", "tmpl_1", "a b&c")).toBe("/acme/templates/tmpl_1/edit?ask=a%20b%26c");
   });
 });
 
@@ -146,7 +144,7 @@ describe("samva templates from-website", () => {
     expect(data.template).toEqual({ id: template.id, name: template.name });
     expect(data.website).toEqual(created.website);
     expect(data.editorUrl).toBe(
-      `${apiUrl.replace("127.0.0.1", "localhost")}/dashboard/acme/templates/${template.id}/edit?ask=${encodeURIComponent(ask)}`,
+      `${apiUrl.replace("127.0.0.1", "app.localhost")}/acme/templates/${template.id}/edit?ask=${encodeURIComponent(ask)}`,
     );
   });
 

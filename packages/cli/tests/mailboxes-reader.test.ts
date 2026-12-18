@@ -370,7 +370,7 @@ describe("mailbox command HTTP contracts", () => {
       expect(result.code, result.stderr || result.stdout).toBe(0);
       expect(result.stdout.includes("PAGER_RAN"), result.stdout).toBe(!noInput);
       expect(result.stdout).toContain("New text");
-      expect(result.stdout.trimEnd()).toMatch(/URL: https:\/\/samva\.dev\/mail\//u);
+      expect(result.stdout.trimEnd()).toMatch(/URL: https:\/\/mail\.samva\.dev\//u);
       expect(result.stdout.trimEnd().endsWith(mailUrl)).toBe(true);
     }
   });
@@ -403,7 +403,7 @@ describe("mailbox command HTTP contracts", () => {
     });
     expect(result.stdout).toContain(draftId);
     expect(
-      result.stdout.trimEnd().endsWith(`https://samva.dev/mail/acme/${mailboxId}?draft=${draftId}`),
+      result.stdout.trimEnd().endsWith(`https://mail.samva.dev/acme/${mailboxId}?draft=${draftId}`),
     ).toBe(true);
   });
 
@@ -459,7 +459,7 @@ describe("mailbox command HTTP contracts", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({
       id: draftId,
       channel: "sms",
-      url: `https://samva.dev/mail/acme/${mailboxId}?draft=${draftId}`,
+      url: `https://mail.samva.dev/acme/${mailboxId}?draft=${draftId}`,
     });
   });
 

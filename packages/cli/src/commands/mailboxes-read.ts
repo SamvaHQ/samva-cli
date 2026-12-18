@@ -10,7 +10,7 @@ import {
   mailExecutionContext,
   mailOrganization,
   mailReferenceArguments,
-  mailWebUrl,
+  mailOrigins,
   parseMailReference,
   type MailReference,
 } from "../lib/mail-reference";
@@ -61,7 +61,7 @@ export const mailboxesReadCommand = Command.make("read", {
   Command.withExamples([
     {
       command:
-        "samva mailboxes read 'https://samva.dev/mail/my-org/mbx_1234567890123456?thread=thread_1234567890123456'",
+        "samva mailboxes read 'https://mail.samva.dev/my-org/mbx_1234567890123456?thread=thread_1234567890123456'",
     },
     { command: "samva mailboxes read mbx_1234567890123456 msg_1234567890123456 --json" },
     {
@@ -70,11 +70,11 @@ export const mailboxesReadCommand = Command.make("read", {
   ]),
   Command.withHandler(
     Effect.fnUntraced(function* ({ linkOrMailbox, resourceId, all, web, json }) {
-      const webUrl = yield* mailWebUrl;
+      const origins = yield* mailOrigins;
       const reference = yield* parseMailReference(
         linkOrMailbox,
         Option.getOrUndefined(resourceId),
-        webUrl,
+        origins,
       );
       if (all && reference.threadId === undefined)
         return yield* new CliUsageError({
@@ -88,7 +88,7 @@ export const mailboxesReadCommand = Command.make("read", {
       if (reference.threadId !== undefined) {
         const page = yield* readThreadContent(context, reference, all || !json);
         const orgSlug = yield* mailOrganization(context);
-        const url = formatMailLink(webUrl, { ...reference, orgSlug });
+        const url = formatMailLink(origins.mail, { ...reference, orgSlug });
         if (web && !noInput) yield* openBrowser(url);
         if (json) return yield* printJson({ ...page, url });
         if (quiet) return;
@@ -102,7 +102,7 @@ export const mailboxesReadCommand = Command.make("read", {
       ).pipe(Effect.mapError((error) => mailboxApiError("Could not read message", error)));
       const message = yield* decodeMessage(raw);
       const orgSlug = yield* mailOrganization(context);
-      const url = formatMailLink(webUrl, {
+      const url = formatMailLink(origins.mail, {
         orgSlug,
         mailboxId: reference.mailboxId,
         threadId: message.threadId,

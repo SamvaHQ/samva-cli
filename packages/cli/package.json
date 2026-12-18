@@ -60,7 +60,7 @@
     "@types/node": "catalog:",
     "better-auth": "catalog:",
     "effect": "catalog:effect",
-    "samva": "workspace:0.68.0",
+    "samva": "workspace:0.68.1",
     "vite": "~8.4.2",
     "vitest": "catalog:"
   },

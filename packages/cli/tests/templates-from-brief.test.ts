@@ -256,7 +256,7 @@ describe("samva templates from-brief", () => {
     expect(data.template).toEqual({ id: template.id, name: template.name });
     expect(data.recreation).toEqual(recreation);
     expect(data.editorUrl).toBe(
-      `${apiUrl.replace("127.0.0.1", "localhost")}/dashboard/acme/templates/${template.id}/edit?ask=${encodeURIComponent(ask)}`,
+      `${apiUrl.replace("127.0.0.1", "app.localhost")}/acme/templates/${template.id}/edit?ask=${encodeURIComponent(ask)}`,
     );
   });
 

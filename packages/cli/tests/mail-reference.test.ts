@@ -13,6 +13,7 @@ const threadLink = `https://samva.dev${threadPath}`;
 
 describe("mail references", () => {
   it.each([
+    `https://mail.samva.dev/${orgSlug}/${mailboxId}?thread=${threadId}`,
     threadLink,
     `https://samva.dev/mail?org=${orgSlug}&mailbox=${mailboxId}&thread=${threadId}`,
     `https://samva.email/${orgSlug}/mailbox/${mailboxId}?thread=${threadId}`,
@@ -20,13 +21,20 @@ describe("mail references", () => {
     expect(Effect.runSync(parseMailReference(link))).toEqual({ orgSlug, mailboxId, threadId });
   });
 
-  it("accepts a thread link from the configured local web origin", () => {
-    const webUrl = "https://mail-links.samva.localhost:1355";
-    expect(Effect.runSync(parseMailReference(webUrl + threadPath, undefined, webUrl))).toEqual({
-      orgSlug,
-      mailboxId,
-      threadId,
-    });
+  it("accepts thread links from the configured local Mail and web origins", () => {
+    const origins = {
+      web: "https://mail-links.samva.localhost:1355",
+      mail: "https://mail-links.mail.samva.localhost:1355",
+    };
+    for (const link of [
+      `${origins.mail}/${orgSlug}/${mailboxId}?thread=${threadId}`,
+      origins.web + threadPath,
+    ])
+      expect(Effect.runSync(parseMailReference(link, undefined, origins))).toEqual({
+        orgSlug,
+        mailboxId,
+        threadId,
+      });
   });
 
   it("distinguishes thread IDs and message IDs without choosing an organization", () => {

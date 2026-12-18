@@ -19,7 +19,7 @@ export const mailboxId = "mbx_1234567890123456";
 export const messageId = "msg_1234567890123456";
 export const threadId = "thread_1234567890123456";
 export const draftId = "mdraft_1234567890123456";
-export const mailUrl = `https://samva.dev/mail/acme/${mailboxId}?thread=${threadId}`;
+export const mailUrl = `https://mail.samva.dev/acme/${mailboxId}?thread=${threadId}`;
 const whoami = {
   organization: {
     id: "org_1234567890123456",

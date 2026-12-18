@@ -31,7 +31,7 @@ export const previewMailboxDraft = (
 
 export const saveMailboxDraft = Effect.fnUntraced(function* (
   context: ExecutionContext,
-  webUrl: string,
+  mailUrl: string,
   mailboxId: MailboxId,
   payload: DraftPayload,
   json: boolean,
@@ -42,7 +42,7 @@ export const saveMailboxDraft = Effect.fnUntraced(function* (
     client.provide,
     Effect.mapError((error) => mailboxApiError("Could not save draft", error)),
   );
-  const url = formatMailLink(webUrl, {
+  const url = formatMailLink(mailUrl, {
     orgSlug,
     mailboxId,
     threadId: draft.threadId ?? undefined,

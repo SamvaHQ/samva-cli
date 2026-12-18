@@ -15,7 +15,7 @@ import { SamvaCliError, toCliApiError } from "../../errors";
 import { getClientProvider } from "../../lib/client";
 import { namespaceField, namespaceFlag } from "../../lib/namespace";
 import { jsonFlag, printFields, printJson } from "../../lib/output";
-import { editorPath, webOriginForApi } from "./from-website-command";
+import { appOriginForApi, editorPath } from "./from-website-command";
 import { briefArgument, channelFlag, recreationNote } from "./suggest-command";
 
 export const fromBriefCommand = Command.make("from-brief", {
@@ -106,7 +106,7 @@ export const fromBriefCommand = Command.make("from-brief", {
         );
         const path =
           orgSlug === undefined ? null : editorPath(orgSlug, result.template.id, result.ask);
-        const origin = webOriginForApi(context.apiUrl);
+        const origin = appOriginForApi(context.apiUrl);
         const editorUrl = path !== null && origin !== null ? `${origin}${path}` : null;
         if (json)
           return yield* printJson({

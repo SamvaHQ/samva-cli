@@ -1,4 +1,4 @@
-import { parseMailLink } from "@samva/core/mailboxes/link";
+import { type MailLinkOrigins, parseMailLink } from "@samva/core/mailboxes/link";
 import { MailboxId, MailboxThreadId, MessageId } from "@samva/core/shared/base";
 import { APP_URLS, rewritePortlessAppUrl } from "@samva/core/shared/config";
 import { Effect, Schema } from "effect";
@@ -34,21 +34,29 @@ export const mailReferenceArguments = {
   ),
 };
 
-export const mailWebUrl = Effect.map(configuredApiUrl, (apiUrl) => {
+/**
+ * The origins Mail links name for the configured API: a local stack's Portless hosts beside its
+ * API host, otherwise production's. Links are written for the Mail host (`mail`); older links on
+ * the public site (`web`) still parse.
+ */
+export const mailOrigins = Effect.map(configuredApiUrl, (apiUrl): MailLinkOrigins => {
   const url = URL.parse(apiUrl);
   return url && /^(?:[^.]+\.)?api\.samva\.localhost$/u.test(url.hostname)
-    ? rewritePortlessAppUrl(url.origin, "api", "web")
-    : APP_URLS.production.web;
+    ? {
+        web: rewritePortlessAppUrl(url.origin, "api", "web"),
+        mail: rewritePortlessAppUrl(url.origin, "api", "mail"),
+      }
+    : { web: APP_URLS.production.web, mail: APP_URLS.production.mail };
 });
 
 export const parseMailReference = (
   linkOrMailboxId: string,
   threadOrMessageId?: string,
-  webUrl?: string,
+  origins?: MailLinkOrigins,
 ): Effect.Effect<MailReference, CliUsageError> =>
   Effect.gen(function* () {
     if (threadOrMessageId === undefined) {
-      const link = parseMailLink(linkOrMailboxId, webUrl);
+      const link = parseMailLink(linkOrMailboxId, origins);
       if (link && Schema.is(MailboxId)(link.mailboxId) && Schema.is(MailboxThreadId)(link.threadId))
         return { orgSlug: link.orgSlug, mailboxId: link.mailboxId, threadId: link.threadId };
 

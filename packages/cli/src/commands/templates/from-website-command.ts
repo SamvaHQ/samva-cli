@@ -1,3 +1,4 @@
+import { externalPath } from "@samva/core/shared/host-routes";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -17,21 +18,21 @@ import { namespaceField, namespaceFlag } from "../../lib/namespace";
 import { jsonFlag, printFields, printJson } from "../../lib/output";
 
 /**
- * The dashboard origin for an API URL. The API serves from `api.<web host>` (`api.samva.dev`
- * beside `samva.dev`), so the web origin is the same URL without that label. A custom API URL
- * that does not follow the convention has no derivable dashboard, and the caller prints the path.
+ * The app's origin for an API URL. The API serves from `api.<web host>` (`api.samva.dev` beside
+ * `samva.dev`) and the app from `app.<web host>`, so the app origin swaps that label. A custom API
+ * URL that does not follow the convention has no derivable app, and the caller prints the path.
  */
-export const webOriginForApi = (apiUrl: string): string | null => {
+export const appOriginForApi = (apiUrl: string): string | null => {
   if (!URL.canParse(apiUrl)) return null;
   const url = new URL(apiUrl);
   if (!url.hostname.startsWith("api.")) return null;
-  url.hostname = url.hostname.slice("api.".length);
+  url.hostname = `app.${url.hostname.slice("api.".length)}`;
   return url.origin;
 };
 
-/** The dashboard editor path that opens a template with the assistant's first message prefilled. */
+/** The editor's address on the app host, opening a template with the assistant's first message. */
 export const editorPath = (orgSlug: string, templateId: string, ask: string): string =>
-  `/dashboard/${encodeURIComponent(orgSlug)}/templates/${encodeURIComponent(templateId)}/edit?ask=${encodeURIComponent(ask)}`;
+  `${externalPath(`/dashboard/${encodeURIComponent(orgSlug)}/templates/${encodeURIComponent(templateId)}/edit`)}?ask=${encodeURIComponent(ask)}`;
 
 const urlArgument = Argument.String("url").pipe(
   Argument.withDescription("The website to match: a public https address or a bare domain"),
@@ -98,7 +99,7 @@ export const fromWebsiteCommand = Command.make("from-website", {
       );
       const path =
         orgSlug === undefined ? null : editorPath(orgSlug, result.template.id, result.ask);
-      const origin = webOriginForApi(context.apiUrl);
+      const origin = appOriginForApi(context.apiUrl);
       const editorUrl = path !== null && origin !== null ? `${origin}${path}` : null;
       if (json)
         return yield* printJson({

@@ -21,7 +21,7 @@ Each release also attaches a native executable for every platform above, as
 `samva-v<version>-<platform>.tar.gz`, with a `SHA256SUMS` file. To install one without npm:
 
 ```sh
-version=v0.26.0    # a release tag
+version=v0.60.1    # a release tag
 platform=linux-x64 # darwin-arm64, darwin-x64, linux-arm64, or linux-x64
 curl -fsSLO "https://github.com/SamvaHQ/samva-cli/releases/download/$version/samva-$version-$platform.tar.gz"
 curl -fsSLO "https://github.com/SamvaHQ/samva-cli/releases/download/$version/SHA256SUMS"
@@ -32,6 +32,13 @@ install -m 0755 samva /usr/local/bin/samva
 
 On macOS, use `shasum -a 256 --check --ignore-missing SHA256SUMS`. A browser download is
 quarantined by macOS; `xattr -d com.apple.quarantine samva` clears it.
+
+Sign in and check the organization you are working in:
+
+```sh
+samva login
+samva org current
+```
 
 [The CLI guide](https://samva.dev/docs/developers/cli) covers authentication and every command.
 
