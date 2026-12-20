@@ -91,7 +91,7 @@ const list = deriveOverride(
       search: Option.getOrUndefined(search),
       status: Option.getOrUndefined(status),
     }),
-    call: (request) => Webhooks.list(request),
+    call: (request) => Webhooks.list.page(request),
     failure: "Could not list webhooks",
     paginate: {
       withCursor: (request, cursor) => ({ ...request, cursor }),
@@ -176,7 +176,7 @@ const logs = deriveOverride(
       cursor: Option.getOrUndefined(cursor),
       limit: Option.getOrUndefined(limit),
     }),
-    call: (request) => Webhooks.getLogs(request),
+    call: (request) => Webhooks.getLogs.page(request),
     failure: "Could not list webhook logs",
     render: (data) =>
       Effect.gen(function* () {

@@ -40,7 +40,7 @@ const list = deriveOverride(
       limit: Option.getOrUndefined(limit),
       cursor: Option.getOrUndefined(cursor),
     }),
-    call: (request) => Email.listSuppressions(request),
+    call: (request) => Email.listSuppressions.page(request),
     failure: "Could not list suppressions",
     paginate: {
       withCursor: (request, cursor) => ({ ...request, cursor }),

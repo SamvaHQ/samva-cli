@@ -49,7 +49,7 @@ const list = deriveOverride(
         onSome: (value) => ({ shared: value === "true" }),
       }),
     }),
-    call: (request) => Email.listDomains(request),
+    call: (request) => Email.listDomains.page(request),
     failure: "Could not list domains",
     paginate: {
       withCursor: (request, cursor) => ({ ...request, cursor }),
@@ -156,7 +156,7 @@ const add = Command.make("add", {
 
             let cursor: string | undefined;
             while (true) {
-              const listed = yield* Email.listDomains({ cursor, limit: 100 }).pipe(
+              const listed = yield* Email.listDomains.page({ cursor, limit: 100 }).pipe(
                 client.provide,
                 Effect.mapError((listError) =>
                   toCliApiError(

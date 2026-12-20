@@ -88,7 +88,7 @@ const list = deriveOverride(
       cursor: Option.getOrUndefined(input.cursor),
       namespaceId: Option.getOrUndefined(input.namespaceId),
     }),
-    call: (request) => Topics.list(request),
+    call: (request) => Topics.list.page(request),
     failure: "Could not list topics",
     paginate: {
       start: (request) => request.cursor,
@@ -279,7 +279,7 @@ const listSubscriptions = deriveOverride(
       limit: Option.getOrUndefined(input.limit),
       cursor: Option.getOrUndefined(input.cursor),
     }),
-    call: (request) => Topics.listSubscriptions(request),
+    call: (request) => Topics.listSubscriptions.page(request),
     failure: "Could not list topic subscriptions",
     paginate: {
       start: (request) => request.cursor,

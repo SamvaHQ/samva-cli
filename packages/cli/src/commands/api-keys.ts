@@ -277,7 +277,7 @@ const list = deriveOverride(
       limit: Option.getOrUndefined(limit),
       cursor: Option.getOrUndefined(cursor),
     }),
-    call: (request) => ApiKeys.list(request),
+    call: (request) => ApiKeys.list.page(request),
     failure: (error, request) =>
       toCliApiError("Could not list API keys", error, { cursor: request.cursor ?? null }),
     paginate: {

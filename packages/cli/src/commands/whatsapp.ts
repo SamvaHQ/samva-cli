@@ -68,7 +68,7 @@ const numbersList = deriveOverride(
           });
         return { cursor: Option.getOrUndefined(cursor), limit };
       }),
-    call: (request) => WhatsApp.listNumbers(request),
+    call: (request) => WhatsApp.listNumbers.page(request),
     failure: "Could not list WhatsApp numbers",
     paginate: {
       start: ({ cursor }) => cursor,

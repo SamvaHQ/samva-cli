@@ -435,7 +435,7 @@ const list = deriveOverride("list", listFlags, {
     cursor: Option.getOrUndefined(input.cursor),
     limit: Option.getOrUndefined(input.limit),
   }),
-  call: (request) => Campaigns.list(request),
+  call: (request) => Campaigns.list.page(request),
   failure: "Could not list campaigns",
   mapOutput: (data) => ({ ...data, items: data.items.map(withoutSeries) }),
   paginate: {
@@ -1001,7 +1001,7 @@ const runList = deriveOverride(
       cursor: Option.getOrUndefined(input.cursor),
       limit: Option.getOrUndefined(input.limit),
     }),
-    call: (request) => Campaigns.listRuns(request),
+    call: (request) => Campaigns.listRuns.page(request),
     failure: "Could not list runs",
     paginate: {
       start: (request) => request.cursor,
@@ -1220,7 +1220,7 @@ const runRecipients = deriveOverride(
       cursor: Option.getOrUndefined(input.cursor),
       limit: Option.getOrUndefined(input.limit),
     }),
-    call: (request) => Campaigns.listRecipients(request),
+    call: (request) => Campaigns.listRecipients.page(request),
     failure: "Could not list recipients",
     paginate: {
       start: (request) => request.cursor,

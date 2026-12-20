@@ -61,7 +61,7 @@ const list = deriveOverride(
       cursor: Option.getOrUndefined(cursor),
       ...namespaceField(namespace),
     }),
-    call: (request) => Templates.listFamilies(request),
+    call: (request) => Templates.listFamilies.page(request),
     failure: "Could not list template families",
     render: (data) =>
       Effect.gen(function* () {

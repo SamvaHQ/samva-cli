@@ -226,7 +226,7 @@ const list = deriveOverride(
       after: Option.getOrUndefined(after),
       before: Option.getOrUndefined(before),
     }),
-    call: (request) => Mailboxes.list(request),
+    call: (request) => Mailboxes.list.page(request),
     failure: (error) => mailboxApiError("Could not list mailboxes", error),
     paginate: {
       withCursor: (request, cursor) => ({ ...request, cursor }),
@@ -794,7 +794,7 @@ const actionsList = deriveOverride(
       after: Option.getOrUndefined(after),
       before: Option.getOrUndefined(before),
     }),
-    call: (request) => Mailboxes.listActions(request),
+    call: (request) => Mailboxes.listActions.page(request),
     failure: "Could not list actions",
     paginate: {
       withCursor: (request, cursor) => ({ ...request, cursor }),
@@ -1757,7 +1757,7 @@ const quarantineList = deriveOverride(
       after: Option.getOrUndefined(after),
       before: Option.getOrUndefined(before),
     }),
-    call: (request) => Mailboxes.listSpamHeld(request),
+    call: (request) => Mailboxes.listSpamHeld.page(request),
     failure: "Could not list held mail",
     paginate: {
       withCursor: (request, cursor) => ({ ...request, cursor }),

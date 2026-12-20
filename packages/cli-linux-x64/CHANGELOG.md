@@ -1,3 +1,11 @@
+## @samva/cli-linux-x64@0.60.2
+
+### Change a saved email draft's sender
+
+Switch a new email draft to another authorized sender with `mailboxes.changeDraftSender` or
+`samva mailboxes change-draft-sender`. The draft keeps its ID and content when it moves.
+Replies and forwards keep their original sender.
+
 ## @samva/cli-linux-x64@0.60.1
 
 ### Display contact names

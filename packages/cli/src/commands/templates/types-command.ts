@@ -48,10 +48,12 @@ const readCatalog = Effect.fn("templates.types.readCatalog")(function* () {
   const ids: string[] = [];
   let cursor: string | undefined;
   for (;;) {
-    const data = yield* Templates.list({
-      cursor,
-      limit: CATALOG_PAGE_SIZE,
-    }).pipe(client.provide, Effect.mapError(catalogError));
+    const data = yield* Templates.list
+      .page({
+        cursor,
+        limit: CATALOG_PAGE_SIZE,
+      })
+      .pipe(client.provide, Effect.mapError(catalogError));
     for (const item of data.items) ids.push(item.id);
     if (data.nextCursor === null) break;
     cursor = data.nextCursor;

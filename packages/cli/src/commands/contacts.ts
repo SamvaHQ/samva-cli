@@ -95,7 +95,7 @@ const list = deriveOverride(
           ...namespaceField(namespace),
         };
       }),
-    call: (request) => Contacts.list(request),
+    call: (request) => Contacts.list.page(request),
     failure: (error, request) =>
       toCliApiError("Could not list contacts", error, { cursor: request.cursor ?? null }),
     paginate: {
@@ -192,7 +192,7 @@ const events = deriveOverride(
       cursor: Option.getOrUndefined(cursor),
       limit: Option.getOrUndefined(limit),
     }),
-    call: (request) => Contacts.listEvents(request),
+    call: (request) => Contacts.listEvents.page(request),
     failure: (error, request) =>
       toCliApiError("Could not list contact events", error, { cursor: request.cursor ?? null }),
     paginate: {

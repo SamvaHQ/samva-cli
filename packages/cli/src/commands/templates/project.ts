@@ -149,7 +149,7 @@ const configureClone = Effect.fn("Templates.configureClone")(function* (input: {
   yield* runGit(["config", "--local", "samva.projectId", input.projectId], { cwd: input.root });
 });
 
-type TemplateRecord = Effect.Success<ReturnType<typeof Templates.list>>["items"][number];
+type TemplateRecord = Effect.Success<ReturnType<typeof Templates.list.page>>["items"][number];
 
 const PROJECT_PAGE_SIZE = 100;
 
@@ -161,14 +161,16 @@ const listProjectTemplates = Effect.fn("Templates.listProjectTemplates")(functio
   const templates: TemplateRecord[] = [];
   let cursor: string | undefined;
   for (;;) {
-    const data = yield* Templates.list({
-      projectId,
-      cursor,
-      limit: PROJECT_PAGE_SIZE,
-    }).pipe(
-      client.provide,
-      Effect.mapError((error) => toCliApiError("Could not read the template project", error)),
-    );
+    const data = yield* Templates.list
+      .page({
+        projectId,
+        cursor,
+        limit: PROJECT_PAGE_SIZE,
+      })
+      .pipe(
+        client.provide,
+        Effect.mapError((error) => toCliApiError("Could not read the template project", error)),
+      );
     templates.push(...data.items);
     if (data.nextCursor === null) break;
     cursor = data.nextCursor;

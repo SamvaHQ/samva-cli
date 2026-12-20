@@ -12,7 +12,7 @@ import { getClientProvider } from "../lib/client";
 import { writeOutput } from "../lib/output";
 import { Json, JsonLines, Quiet } from "../lib/runtime";
 
-type Line = Effect.Success<ReturnType<typeof Logs.list>>["items"][number];
+type Line = Effect.Success<ReturnType<typeof Logs.list.page>>["items"][number];
 
 const safeColumn = (value: string): string =>
   // oxlint-disable-next-line no-control-regex -- Keep untrusted subjects and addresses off terminal control sequences and extra output lines.
@@ -236,7 +236,7 @@ export const logsCommand = Command.make("logs", {
       const pages = Stream.paginate(after, (position) =>
         provider
           .provide(
-            Logs.list({
+            Logs.list.page({
               ...filters,
               cursor: undefined,
               after: position,

@@ -167,7 +167,7 @@ const listDomains = deriveOverride(
       cursor: Option.getOrUndefined(input.cursor),
       limit: Option.getOrUndefined(input.limit),
     }),
-    call: (request) => Domains.list(request),
+    call: (request) => Domains.list.page(request),
     failure: "Could not list newsletter domains",
     document: true,
   },

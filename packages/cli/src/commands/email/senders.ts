@@ -46,7 +46,7 @@ const list = deriveOverride(
       limit: Option.getOrUndefined(limit),
       ...namespaceField(namespace),
     }),
-    call: (request) => Email.listSenders(request),
+    call: (request) => Email.listSenders.page(request),
     failure: "Could not list senders",
     paginate: {
       withCursor: (request, cursor) => ({ ...request, cursor }),
@@ -141,7 +141,7 @@ const add = Command.make("add", {
             return Effect.gen(function* () {
               let cursor: string | undefined;
               while (true) {
-                const listed = yield* Email.listSenders({ cursor, limit: 100 }).pipe(
+                const listed = yield* Email.listSenders.page({ cursor, limit: 100 }).pipe(
                   client.provide,
                   Effect.mapError((listError) =>
                     toCliApiError(

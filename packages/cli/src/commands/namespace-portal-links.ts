@@ -14,7 +14,9 @@ const dryRunFlag = Flag.Boolean("dry-run").pipe(
   Flag.withDescription("Print the planned change without calling the API"),
   Flag.withDefault(false),
 );
-type PortalLink = Effect.Success<ReturnType<typeof Namespaces.listPortalLinks>>["items"][number];
+type PortalLink = Effect.Success<
+  ReturnType<typeof Namespaces.listPortalLinks.page>
+>["items"][number];
 const fields = (link: PortalLink): ReadonlyArray<readonly [string, unknown]> => [
   ["Portal link ID", link.id],
   ["Namespace", link.namespaceId],
@@ -117,7 +119,7 @@ const list = deriveOverride(
       cursor: Option.getOrUndefined(cursor),
       limit: Option.getOrUndefined(limit),
     }),
-    call: (request) => Namespaces.listPortalLinks(request),
+    call: (request) => Namespaces.listPortalLinks.page(request),
     failure: "Could not list portal links",
     render: (page) =>
       Effect.gen(function* () {

@@ -44,10 +44,9 @@ describe("authenticated API requests outside the SDK", () => {
           Effect.provide(FetchHttpClient.layer),
         );
         const client = yield* getClientProviderForContext(context);
-        yield* Templates.list({}).pipe(
-          client.provide,
-          Effect.provideService(FetchHttpClient.Fetch, globalThis.fetch),
-        );
+        yield* Templates.list
+          .page({})
+          .pipe(client.provide, Effect.provideService(FetchHttpClient.Fetch, globalThis.fetch));
 
         expect(seen[0]?.url).toBe("https://api.test/proxy/v1/starters/");
         for (const header of ["x-api-key", "authorization", "x-org-slug", "x-samva-client"]) {

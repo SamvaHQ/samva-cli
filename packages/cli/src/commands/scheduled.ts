@@ -394,7 +394,7 @@ const list = deriveOverride(
       cursor: Option.getOrUndefined(input.cursor),
       limit: Option.getOrUndefined(input.limit),
     }),
-    call: (request) => ScheduledMessages.list(request),
+    call: (request) => ScheduledMessages.list.page(request),
     failure: "Could not list scheduled messages",
     paginate: {
       start: (request) => request.cursor,

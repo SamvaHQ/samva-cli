@@ -69,7 +69,7 @@ const list = deriveOverride(
       limit: Option.getOrUndefined(limit),
       cursor: Option.getOrUndefined(cursor),
     }),
-    call: (request) => Conversations.list(request),
+    call: (request) => Conversations.list.page(request),
     failure: "Could not list conversations",
     render: (page) =>
       Effect.gen(function* () {

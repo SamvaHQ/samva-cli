@@ -31,7 +31,7 @@ type MessageReceipt = Effect.Success<ReturnType<typeof Messages.send>>;
 type MessageDeliveries = Effect.Success<ReturnType<typeof Messages.listDeliveries>>;
 type SingleChannelReceipt = Exclude<MessageReceipt, { readonly kind: "ordered" }>;
 type OrderedMessage = Extract<Message, { readonly kind: "ordered" }>;
-type MessageSummary = Effect.Success<ReturnType<typeof Messages.list>>["items"][number];
+type MessageSummary = Effect.Success<ReturnType<typeof Messages.list.page>>["items"][number];
 
 /** A message read back with its deliveries, the facts its lifecycle is decided from. */
 export interface MessageReading {
@@ -549,7 +549,7 @@ const list = deriveOverride(
       limit: Option.getOrUndefined(limit),
       cursor: Option.getOrUndefined(cursor),
     }),
-    call: (request) => Messages.list(request),
+    call: (request) => Messages.list.page(request),
     failure: "Could not list messages",
     paginate: {
       withCursor: (request, cursor) => ({ ...request, cursor }),
@@ -604,7 +604,7 @@ const events = deriveOverride(
       cursor: Option.getOrUndefined(cursor),
       limit: Option.getOrUndefined(limit),
     }),
-    call: (request) => Messages.getEvents(request),
+    call: (request) => Messages.getEvents.page(request),
     failure: "Could not list message events",
     render: (data) =>
       Effect.gen(function* () {

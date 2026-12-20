@@ -222,7 +222,7 @@ const list = deriveOverride(
       limit: Option.getOrUndefined(limit),
       cursor: Option.getOrUndefined(cursor),
     }),
-    call: (request) => WhatsAppSetupLinks.list(request),
+    call: (request) => WhatsAppSetupLinks.list.page(request),
     failure: setupLinkError("list setup links"),
     render: (page) =>
       Effect.gen(function* () {

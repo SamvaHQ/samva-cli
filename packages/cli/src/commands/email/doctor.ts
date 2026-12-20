@@ -129,18 +129,18 @@ const identityCount = (
 const domains = identityCount(
   "Sending domains",
   "sendable",
-  Email.listDomains({ sendable: true, limit: 1 }),
+  Email.listDomains.page({ sendable: true, limit: 1 }),
 );
 
 const senders = identityCount(
   "Senders",
   "verified and active",
-  Email.listSenders({ verificationStatus: "verified", isActive: true, limit: 1 }),
+  Email.listSenders.page({ verificationStatus: "verified", isActive: true, limit: 1 }),
 );
 
 const domainVerificationReadback = getClientProvider.pipe(
   Effect.flatMap((client) =>
-    Email.listDomains({ limit: 1 }).pipe(
+    Email.listDomains.page({ limit: 1 }).pipe(
       client.provide,
       Effect.mapError((error) => toCliApiError("Domain verification read failed", error)),
       Effect.flatMap((result) => {

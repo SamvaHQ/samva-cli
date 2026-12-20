@@ -109,7 +109,7 @@ const list = deriveOverride(
       before: Option.getOrUndefined(before),
       cursor: Option.getOrUndefined(cursor),
     }),
-    call: (request) => Namespaces.list(request),
+    call: (request) => Namespaces.list.page(request),
     failure: (error, request) =>
       toCliApiError("Could not list namespaces", error, { cursor: request.cursor ?? null }),
     paginate: {

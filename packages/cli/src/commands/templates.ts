@@ -775,7 +775,7 @@ const listRemote = deriveOverride(
         onSome: (value) => ({ shared: value === "true" }),
       }),
     }),
-    call: (request) => Templates.list(request),
+    call: (request) => Templates.list.page(request),
     failure: "Could not list templates",
     paginate: {
       withCursor: (request, cursor) => ({ ...request, cursor }),
@@ -1050,7 +1050,7 @@ const deleteProject = Command.make("delete", {
         const entries: { id: string; name: string; slug: string }[] = [];
         let cursor: string | undefined;
         for (;;) {
-          const page = yield* Templates.list({ projectId: id, cursor, limit: 100 }).pipe(
+          const page = yield* Templates.list.page({ projectId: id, cursor, limit: 100 }).pipe(
             client.provide,
             Effect.mapError((error) => toCliApiError("Could not list project templates", error)),
           );

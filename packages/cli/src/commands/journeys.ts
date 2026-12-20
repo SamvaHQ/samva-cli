@@ -135,7 +135,7 @@ const list = deriveOverride(
       cursor: Option.getOrUndefined(cursor),
       limit: Option.getOrUndefined(limit),
     }),
-    call: (request) => Journeys.list(request),
+    call: (request) => Journeys.list.page(request),
     failure: (error, request) =>
       toCliApiError("Could not list journeys", error, { cursor: request.cursor ?? null }),
     paginate: {
@@ -514,7 +514,7 @@ const runList = deriveOverride(
       cursor: Option.getOrUndefined(cursor),
       limit: Option.getOrUndefined(limit),
     }),
-    call: (request) => Journeys.listRuns(request),
+    call: (request) => Journeys.listRuns.page(request),
     failure: (error, request) =>
       toCliApiError("Could not list journey runs", error, { cursor: request.cursor ?? null }),
     paginate: {
