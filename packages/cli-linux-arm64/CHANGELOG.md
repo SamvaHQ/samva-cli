@@ -1,3 +1,17 @@
+## @samva/cli-linux-arm64@0.60.3
+
+### Update the CLI template parser
+
+`samva templates add` now uses Babel 8.1.9 to read the `defineTemplate` ID from your template file.
+
+### Choose a GPT-Live voice's action model and reasoning effort
+
+Set `voice.actionModel` to choose which model runs actions while the agent speaks.
+The default is `gpt-6.3-astra` at `low`. Only GPT-Live voices accept these settings.
+
+- `model` accepts `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra` or `gpt-6-luna`.
+- `effort` accepts `low`, `medium`, `high`, `xhigh` or `max`. Only `gpt-6.1-terra` and `gpt-6-luna` also accept `none`.
+
 ## @samva/cli-linux-arm64@0.60.2
 
 ### Change a saved email draft's sender
