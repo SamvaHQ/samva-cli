@@ -60,6 +60,14 @@ Thread ids (`thread_...`) and message ids (`msg_...`) are different: `samva mail
 returns thread ids, and `list-thread-messages <mailbox-id> <thread-id>` returns that thread's
 message ids.
 
+To find an email, receipt or invoice, search the mailboxes you can read: use
+`samva mailboxes all-threads --query 'receipt'` across readable mailboxes, or
+`samva mailboxes threads <mailbox-id> --query 'receipt'` for one mailbox. `samva messages list`
+reads the organization message log, which excludes personal mailbox messages and most imported
+history. An empty result does not rule out a match in a mailbox. For an empty log, `--json` and
+`--all --jsonl` write one `organization_log_empty` warning to stderr unless `--status`,
+`--direction outbound` or `--cursor` is set; stdout and the exit code do not change.
+
 Approvals: read the held action with `actions get` or `needs-you`, review its decision, then
 `actions approve` or `actions deny` with `--review-round` set to the round you observed. Never
 default the round or substitute the latest value. A stale round returns `409`: refresh the action,

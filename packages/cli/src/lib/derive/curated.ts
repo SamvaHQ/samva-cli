@@ -7,7 +7,7 @@ import type { ExecutionContext } from "../../config/store";
 import { CliUsageError, SamvaCliError, toCliApiError } from "../../errors";
 import { getClientProvider, getClientProviderForContext } from "../client";
 import { confirmDestructive } from "../confirm";
-import { printJson, printJsonDocument, printJsonLine } from "../output";
+import { printJson, printJsonDocument, printJsonLine, printJsonWarning } from "../output";
 import { isJsonLinesRequested, isJsonRequested, outputModeFromArgv } from "../runtime";
 import type { DerivedRequest } from "./client";
 import { renderDerived, renderHuman } from "./render";
@@ -94,6 +94,15 @@ interface Override<
     readonly start: (request: NoInfer<Request>) => string | undefined;
     readonly mapItem?: (item: PageItem<NoInfer<Result>>) => unknown;
     readonly stopOnEmpty?: true;
+    /**
+     * A warning for a complete list that holds nothing, for a caller who could mistake it for a
+     * wider answer. Machine output writes it to stderr after a `--json` page or an `--all`
+     * traversal that started at the beginning; a resumed page and a bounded `--jsonl` page stay
+     * quiet. Human output is `render`'s.
+     */
+    readonly emptyWarning?: (
+      request: NoInfer<Request>,
+    ) => { readonly reason: string; readonly message: string } | undefined;
   };
 }
 
@@ -211,6 +220,15 @@ export const deriveOverride = <
               (client) => (page: Request) => client.provide(override.call(page, input)),
             );
         let cursor = pagination?.start(request);
+        let mayBeEmpty = cursor === undefined && (!jsonl || options.all === true);
+        const warnIfEmpty = (page: unknown) =>
+          Effect.gen(function* () {
+            if (!Predicate.isObject(page) || !Array.isArray(page.items)) return;
+            if (page.items.length > 0) mayBeEmpty = false;
+            if (!mayBeEmpty || typeof page.nextCursor === "string") return;
+            const warning = pagination?.emptyWarning?.(request);
+            if (warning !== undefined) yield* printJsonWarning(warning.reason, warning.message);
+          });
         const seenCursors = new Set<string>();
         for (;;) {
           const pageRequest =
@@ -240,11 +258,13 @@ export const deriveOverride = <
               yield* printJsonLine(
                 pagination.mapItem === undefined ? item : pagination.mapItem(item),
               );
+            yield* warnIfEmpty(result);
             if (pagination.stopOnEmpty && result.items.length === 0) return;
           } else if (override.document) {
             return yield* printJsonDocument(output());
           } else if (json) {
-            return yield* printJson(output());
+            yield* printJson(output());
+            return yield* warnIfEmpty(result);
           } else {
             return yield* override.render?.(result, input, pageRequest) ?? renderHuman(output());
           }

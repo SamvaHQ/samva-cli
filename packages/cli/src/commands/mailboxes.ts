@@ -1127,7 +1127,10 @@ const threads = deriveOverride("threads", threadsFlags, {
       if (data.nextCursor !== null) yield* printFields([["Next cursor", data.nextCursor]]);
     }),
 }).pipe(
-  Command.withDescription("Search and list mailbox threads"),
+  Command.withDescription(
+    "Search and list mailbox threads. Search ranks up to 100 threads and skips attachment contents. Spam requires an explicit folder filter.",
+  ),
+  Command.withShortDescription("Search and list mailbox threads"),
   Command.withExamples([
     { command: "samva mailboxes threads mbx_1234567890123456 --query invoice --json" },
     {
@@ -1258,8 +1261,12 @@ const allThreads = deriveOverride("all-threads", allThreadsFlags, {
       if (data.nextCursor !== null) yield* printFields([["Next cursor", data.nextCursor]]);
     }),
 }).pipe(
-  Command.withDescription("Search and list threads across readable mailboxes"),
+  Command.withDescription(
+    "Find email and receipts across readable mailboxes with --query, or list their threads. Search includes imported history, ranks up to 100 threads and skips attachment contents. Spam requires an explicit folder filter.",
+  ),
+  Command.withShortDescription("Find email and receipts across readable mailboxes"),
   Command.withExamples([
+    { command: "samva mailboxes all-threads --query 'receipt'" },
     { command: "samva mailboxes all-threads --query invoice --json" },
     {
       command: "samva mailboxes all-threads --starred --after 2026-10-01T00:00:00Z",
@@ -1818,7 +1825,7 @@ const discard = deriveOverride(
   ]),
 );
 export const mailboxesCommand = Command.make("mailboxes").pipe(
-  Command.withDescription("Mailbox reading and governed sending"),
+  Command.withDescription("Mailbox search, reading and governed sending"),
   Command.withSubcommands([
     {
       group: "Everyday",

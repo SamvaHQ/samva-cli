@@ -85,6 +85,17 @@ export const warningEnvelope = (
   details,
 });
 
+/** Write one warning envelope to stderr, laid out the way {@link printJsonError} lays out an error. */
+export const printJsonWarning = (reason: string, message: string) =>
+  writeOutput(
+    process.stderr,
+    `${JSON.stringify(
+      warningEnvelope(commandNameFromArgv(process.argv.slice(2)), reason, message),
+      null,
+      isJsonLinesRequested() ? undefined : 2,
+    )}\n`,
+  );
+
 const errorEnvelope = (error: unknown, command: string, message: string): CliErrorEnvelope => ({
   schemaVersion: CLI_SCHEMA_VERSION,
   type: "error",

@@ -198,6 +198,9 @@ samva email send --from hello@yourdomain.com --to ada@example.com --template-slu
 samva email send --from hello@yourdomain.com --to ada@example.com --subject "Hello" --text "Hi!" \
   --wait --timeout 2m
 
+# Find email and receipts across readable mailboxes.
+samva mailboxes all-threads --query 'receipt'
+
 # Inspect a message and its events.
 samva messages get <message-id>
 samva messages events <message-id> --json

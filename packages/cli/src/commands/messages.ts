@@ -506,6 +506,19 @@ const send = deriveOverride(
   ]),
 );
 
+const EMPTY_LOG = "No matching messages in the organization log.";
+const SEARCH_MAILBOXES =
+  "To search mailbox history, use samva mailboxes all-threads --query <text>.";
+
+/**
+ * An empty log can hide mail that a mailbox holds. A status or outbound filter asks about sends,
+ * which a mailbox search does not answer.
+ */
+const couldBeInMailbox = (request: {
+  readonly status?: string | undefined;
+  readonly direction?: string | undefined;
+}) => request.status === undefined && request.direction !== "outbound";
+
 const list = deriveOverride(
   "list",
   {
@@ -554,10 +567,19 @@ const list = deriveOverride(
     paginate: {
       withCursor: (request, cursor) => ({ ...request, cursor }),
       start: (request) => request.cursor,
+      emptyWarning: (request) =>
+        couldBeInMailbox(request)
+          ? { reason: "organization_log_empty", message: `${EMPTY_LOG} ${SEARCH_MAILBOXES}` }
+          : undefined,
     },
-    render: (data) =>
+    render: (data, _input, request) =>
       Effect.gen(function* () {
-        if (data.items.length === 0) return yield* Console.log("No messages found.");
+        if (data.items.length === 0 && data.nextCursor === null)
+          return yield* Console.log(
+            request.cursor === undefined && couldBeInMailbox(request)
+              ? `${EMPTY_LOG} ${SEARCH_MAILBOXES}`
+              : EMPTY_LOG,
+          );
         for (const message of data.items) {
           yield* printSummary(message);
           yield* Console.log("");
@@ -566,7 +588,10 @@ const list = deriveOverride(
       }),
   },
 ).pipe(
-  Command.withDescription("List messages"),
+  Command.withDescription(
+    "List organization-visible messages. The organization message log excludes personal mailbox messages and most imported history. An empty result does not rule out a match in a mailbox. To search mailbox history, use samva mailboxes all-threads --query <text>.",
+  ),
+  Command.withShortDescription("List organization-visible messages"),
   Command.withExamples([
     { command: "samva messages list --channel email --limit 25" },
     { command: "samva messages list --status failed --json" },
@@ -577,7 +602,10 @@ const list = deriveOverride(
 );
 
 const get = Command.make("get", { id: Argument.String("id"), json: jsonFlag }).pipe(
-  Command.withDescription("Get a message"),
+  Command.withDescription(
+    "Get a message from the organization message log. For a mailbox message, use samva mailboxes read <mailbox-id> <message-id>.",
+  ),
+  Command.withShortDescription("Get a message from the organization message log"),
   Command.withExamples([{ command: "samva messages get msg_abc123 --json" }]),
   Command.withHandler(({ id, json }) =>
     readMessage(id).pipe(
@@ -725,7 +753,7 @@ const printChannelDeliveries = Effect.fnUntraced(function* (
 });
 
 export const messagesCommand = Command.make("messages").pipe(
-  Command.withDescription("Inspect messages and their lifecycle"),
+  Command.withDescription("Inspect organization-visible messages and their lifecycle"),
   Command.withExamples([{ command: "samva messages list --channel email --json" }]),
   Command.withSubcommands([send, list, get, deliveries, events, wait]),
 );

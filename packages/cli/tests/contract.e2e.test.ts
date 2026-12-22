@@ -2023,7 +2023,7 @@ describe("honest exit codes on failure", () => {
         ["messages", "list", "--all", "--jsonl"],
       ]) {
         const result = await runCli(args, { env });
-        expect(result).toEqual({ code: 0, stdout: "", stderr: "" });
+        expect(result).toMatchObject({ code: 0, stdout: "" });
       }
     } finally {
       await api.close();

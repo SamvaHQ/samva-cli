@@ -18,6 +18,8 @@ const source = {
   name: "Acme",
   url: "https://example.com",
   file: null,
+  drive: null,
+  access: "current",
   status: "pending",
   sync: { running: false, syncedAt: null, failure: null, nextSyncAt: null },
   documentCount: 0,
@@ -101,6 +103,10 @@ describe("namespace reach at the CLI request boundary", () => {
     ],
     ["knowledge", ["add-website", "--url", "https://example.com"]],
     ["knowledge", ["add-file", "--media-id", "media_1234567890123456"]],
+    [
+      "knowledge",
+      ["add-drive", "--account-id", "intgacct_1234567890123456", "--file-id", "1AbCdEf"],
+    ],
   ])("%s dry-run keeps the requested namespace without network traffic", async (command, args) => {
     const result = await run(
       [command, ...args, "--namespace", namespaceId, "--dry-run", "--json"],

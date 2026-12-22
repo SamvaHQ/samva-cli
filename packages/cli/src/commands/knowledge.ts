@@ -1,10 +1,14 @@
-import { KnowledgeSourceList } from "@samva/contracts/knowledge/group";
+import {
+  AddedDriveSources,
+  DriveFileId,
+  KnowledgeSourceList,
+} from "@samva/contracts/knowledge/group";
 import {
   KnowledgeSource,
   KnowledgeSourceName,
   KnowledgeWebsiteUrl,
 } from "@samva/core/knowledge/source";
-import { KnowledgeSourceId, MediaId } from "@samva/core/shared/base";
+import { IntegrationAccountId, KnowledgeSourceId, MediaId } from "@samva/core/shared/base";
 import { Effect, Option, Schema } from "effect";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
@@ -66,6 +70,16 @@ const connectKnowledgeFile = connectOperation(
         body: request,
       });
       return yield* decodeSource(body).pipe(Effect.mapError(invalidResponse));
+    }),
+);
+
+const connectKnowledgeDrive = connectOperation(
+  (request: { namespaceId?: string; accountId: string; fileIds: ReadonlyArray<string> }) =>
+    Effect.gen(function* () {
+      const body = yield* postAuthenticatedJson("/v1/knowledge/drive", { body: request });
+      return yield* Schema.decodeUnknownEffect(AddedDriveSources)(body).pipe(
+        Effect.mapError(invalidResponse),
+      );
     }),
 );
 
@@ -178,6 +192,54 @@ const addFile = deriveOverride<
   ]),
 );
 
+const addDriveFlags = {
+  namespace: namespaceFlag("create"),
+  accountId: Flag.String("account-id").pipe(
+    Flag.withSchema(IntegrationAccountId),
+    Flag.withDescription("The organization's connected Google Drive account"),
+  ),
+  fileIds: Flag.String("file-id").pipe(
+    Flag.withSchema(DriveFileId),
+    Flag.withDescription("Repeat for each file picked for Samva in Google Picker"),
+    Flag.atLeast(1),
+  ),
+  dryRun: Flag.Boolean("dry-run").pipe(Flag.withDefault(false)),
+  json: jsonFlag,
+};
+const addDrive = deriveOverride<
+  "add-drive",
+  typeof addDriveFlags,
+  { namespaceId?: string; accountId: string; fileIds: ReadonlyArray<string> },
+  Schema.Schema.Type<typeof AddedDriveSources>,
+  unknown
+>("add-drive", addDriveFlags, {
+  mapInput: ({ namespace, accountId, fileIds }) => ({
+    ...namespaceField(namespace),
+    accountId,
+    fileIds,
+  }),
+  connect: connectKnowledgeDrive,
+  preview: {
+    data: (request) => ({ dryRun: true, request }),
+    render: (request) => printFields(objectRows(request, { explicit: true })),
+  },
+  render: (data) =>
+    Effect.forEach(data.items, (source) => printFields(objectRows(source)), {
+      discard: true,
+      concurrency: 1,
+    }),
+}).pipe(
+  Command.withDescription(
+    "Add Google Drive files picked for Samva for agents in the same namespace to search",
+  ),
+  Command.withExamples([
+    {
+      command:
+        "samva knowledge add-drive --account-id intgacct_abc123 --file-id 1AbC --namespace ns_abc123 --dry-run",
+    },
+  ]),
+);
+
 const syncFlags = {
   id: sourceIdArgument,
   dryRun: Flag.Boolean("dry-run").pipe(Flag.withDefault(false)),
@@ -204,5 +266,5 @@ const sync = deriveOverride<
 
 export const knowledgeCommand = Command.make("knowledge").pipe(
   Command.withDescription("Manage knowledge sources; an agent uses sources in its own namespace"),
-  Command.withSubcommands([list, get, addWebsite, addFile, sync]),
+  Command.withSubcommands([list, get, addWebsite, addFile, addDrive, sync]),
 );

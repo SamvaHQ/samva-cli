@@ -287,7 +287,11 @@ export const apiErrorGuidance = (error: unknown): ApiErrorGuidance | undefined =
       next = "Read current state from the API, then retry without the cursor.";
       break;
     case "ResourceNotFoundError":
-      next = "List the resource to find a valid id before retrying.";
+      // An id that does not exist and one a mailbox keeps private answer alike, so the step does too.
+      next =
+        details.resource === "Message" || details.resource === "EmailMessage"
+          ? "Run samva messages list to find a valid id. For a mailbox message, use samva mailboxes read <mailbox-id> <message-id>."
+          : "List the resource to find a valid id before retrying.";
       break;
     case "OnboardingReviewRequiredError":
       next = `${onboardingReviewNextStep(details.nextAction)} Run samva email review status to follow the review.`;
