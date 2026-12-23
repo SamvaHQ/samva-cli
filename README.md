@@ -45,8 +45,8 @@ samva org current
 ## This repository
 
 Samva's release process publishes each release's source here, exactly as it is built and published
-to npm, and tags every CLI version as `v<version>`. The CLI imports Samva's internal `@samva/core`
-and `@samva/contracts` modules and builds in Samva's own repository, so it does not build here. The
+to npm, and tags every CLI version as `v<version>`. The CLI imports Samva's internal `@samva/core`,
+`@samva/contracts` and `@samva/dev-server` modules and builds in Samva's own repository, so it does not build here. The
 executables and the npm package bundle that code.
 
 Issues and pull requests are welcome; [CONTRIBUTING.md](./CONTRIBUTING.md) explains how a pull

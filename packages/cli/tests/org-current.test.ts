@@ -41,6 +41,7 @@ it("reads the hosted domain for OAuth with the selected organization header", as
           slug: "renamed-org",
           name: "Renamed",
           hostedMailDomain: "original.samva.email",
+          hostedMailDomainSendable: true,
         },
         credential: {
           type: "user",

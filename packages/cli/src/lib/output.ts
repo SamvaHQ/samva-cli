@@ -164,6 +164,25 @@ export const printJsonError = (error: unknown, message: string) => {
   );
 };
 
+let resultWritten = false;
+
+/** Whether {@link printJsonNow} already gave this process its one `--json` result. */
+export const isResultWritten = () => resultWritten;
+
+/**
+ * Write a command's one machine result while the command keeps running, as a server does with the
+ * address it listens at. One line in both `--json` and `--jsonl`, so a reader needs no more than
+ * the first line.
+ */
+export const printJsonNow = (value: unknown) =>
+  printJsonLine(value).pipe(
+    Effect.tap(() =>
+      Effect.sync(() => {
+        resultWritten = true;
+      }),
+    ),
+  );
+
 /** NDJSON is intentionally unbuffered and versioned, one outer envelope per resource. */
 export const printJsonLine = (value: unknown) =>
   writeOutput(

@@ -8,6 +8,7 @@ import * as References from "effect/References";
 import type * as Client from "samva/effect/client";
 import * as Email from "samva/effect/email";
 import * as Organizations from "samva/effect/organizations";
+import * as Whoami from "samva/effect/whoami";
 
 import { resolveExecutionContext } from "../../config/store";
 import { formatApiError, SamvaCliError, toCliApiError } from "../../errors";
@@ -138,6 +139,29 @@ const senders = identityCount(
   Email.listSenders.page({ verificationStatus: "verified", isActive: true, limit: 1 }),
 );
 
+/** The included domain that sends without DNS setup, once an address on it is ready. */
+const hostedMailDomain = getClientProvider.pipe(
+  Effect.flatMap((client) => client.provide(Whoami.get())),
+  Effect.map(({ organization, credential }): DoctorCheck => ({
+    name: "Hosted mail domain",
+    status: organization.hostedMailDomainSendable ? "passed" : "unavailable",
+    detail: organization.hostedMailDomainSendable
+      ? `${organization.hostedMailDomain} can send`
+      : credential.type === "apiKey" &&
+          credential.access.mode === "restricted" &&
+          credential.access.namespaceId !== undefined
+        ? "A key confined to a namespace cannot send from it"
+        : `${organization.hostedMailDomain} cannot send yet. Create a mailbox address on it with samva mailboxes create, or wait for an existing one to become ready.`,
+  })),
+  Effect.catch((error) =>
+    Effect.succeed<DoctorCheck>({
+      name: "Hosted mail domain",
+      status: "failed",
+      detail: formatApiError("Hosted mail domain read failed", error),
+    }),
+  ),
+);
+
 const domainVerificationReadback = getClientProvider.pipe(
   Effect.flatMap((client) =>
     Email.listDomains.page({ limit: 1 }).pipe(
@@ -194,21 +218,24 @@ export const doctorCommand = Command.make("doctor", { json: jsonFlag }).pipe(
         : context.credentials
           ? "stored OAuth credential"
           : "none";
-      const [reachable, org, review, domainCount, senderCount, verification] = yield* Effect.all(
-        [
-          reachability(context.apiUrl),
-          orgAccess,
-          sendReview,
-          domains,
-          senders,
-          domainVerificationReadback,
-        ],
-        { concurrency: "unbounded" },
-      );
+      const [reachable, org, review, hosted, domainCount, senderCount, verification] =
+        yield* Effect.all(
+          [
+            reachability(context.apiUrl),
+            orgAccess,
+            sendReview,
+            hostedMailDomain,
+            domains,
+            senders,
+            domainVerificationReadback,
+          ],
+          { concurrency: "unbounded" },
+        );
       const checks: ReadonlyArray<DoctorCheck> = [
         reachable,
         org,
         review,
+        hosted,
         domainCount,
         senderCount,
         verification,
@@ -222,9 +249,11 @@ export const doctorCommand = Command.make("doctor", { json: jsonFlag }).pipe(
         // production send and at least one identity can carry it.
         readyToSend:
           review.status === "passed" &&
-          (domainCount.status === "passed" || senderCount.status === "passed"),
+          (hosted.status === "passed" ||
+            domainCount.status === "passed" ||
+            senderCount.status === "passed"),
         limitations:
-          "Reads the send fence and identity lists only. It does not send, mutate, replay fixtures, or check DNS itself.",
+          "Reads the send fence and sending identities only. It does not send, mutate, replay fixtures, or check DNS itself.",
         resolved: {
           profile: context.profile,
           apiUrl: context.apiUrl,

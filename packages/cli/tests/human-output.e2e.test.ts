@@ -166,6 +166,7 @@ const routes: Record<string, unknown> = {
       slug: "acme",
       name: "Acme",
       hostedMailDomain: "original-handle.samva.email",
+      hostedMailDomainSendable: true,
     },
     credential: {
       type: "apiKey",

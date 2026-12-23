@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { createReadStream } from "node:fs";
 import {
   lstat,
@@ -16,13 +17,14 @@ import {
 import { type AddressInfo, type IncomingMessage, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import type { MessagesSendData, MessagesSendResponse } from "samva/promises";
 
 import { createTestServer } from "./support/http-server";
-import { runCli as runCliProcess } from "./support/run-cli";
+import { runCli as runCliProcess, spawnCli } from "./support/run-cli";
 
 type PackageSendRequest = MessagesSendData["body"];
 type PackageMessage = MessagesSendResponse;
@@ -458,5 +460,44 @@ describe("packed CLI clean-install contract", () => {
         clientAttribution: `cli/${SOURCE_MANIFEST.version}`,
       }),
     );
+  });
+
+  it("serves the local API from the installed binary and exits 0 on Ctrl+C", async () => {
+    const server = spawnCli(["dev", "--port", "0", "--json"], {
+      executable: cli,
+      cwd: consumerDir,
+      configHome,
+      env: { PATH: nativePath },
+    });
+    const exited = once(server, "exit");
+    try {
+      const [line] = await once(createInterface({ input: server.stdout }), "line");
+      const local = parseResult<{ readonly url: string; readonly apiKey: string }>(line, "dev");
+      // The binary carries the page, so it is there with no repository beside it.
+      const inbox = await fetch(local.url);
+      expect(inbox.status).toBe(200);
+      expect(await inbox.text()).toContain("samva dev</title>");
+      const sent = await runCli(
+        [
+          "email",
+          "send",
+          "--from",
+          "hello@example.com",
+          "--to",
+          "ada@example.com",
+          "--subject",
+          "Hi",
+          "--text",
+          "Hi",
+          "--json",
+        ],
+        { SAMVA_API_URL: local.url, SAMVA_API_KEY: local.apiKey },
+      );
+      expect(sent.code, sent.stderr).toBe(0);
+      expect(parseResult<{ readonly id: string }>(sent.stdout, "email.send").id).toMatch(/^msg_/);
+    } finally {
+      server.kill("SIGINT");
+    }
+    expect(await exited).toEqual([0, null]);
   });
 });

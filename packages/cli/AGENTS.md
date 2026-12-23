@@ -29,6 +29,18 @@ credentials, and `--yes` confirms destructive actions in automation. When no com
 Secrets that `api-keys create`, `api-keys rotate`, `webhooks create`, and `webhooks rotate-secret`
 print belong in a file or secret store, never in logs or tool output; revoke a key that was printed.
 
+## Local development server
+
+`samva dev` runs a local Samva API on `127.0.0.1` without an account. It never delivers email or
+WhatsApp messages to recipients. Registered webhook URLs, including public URLs, receive message
+text. Use it to write and test an integration. `samva dev --port 0 --json` prints one record whose
+`data` holds `url`, `apiKey`, `mailDomain`, and `whatsAppNumber`, and runs until it is stopped; set
+the client's `baseUrl` and `apiKey` to those values. A `422` that says the local `samva dev` server
+does not support an operation is about the server, not your request.
+`POST /_samva/messages/<message-id>/reply` with `{"text":"..."}` answers a message as its recipient,
+and `GET /_samva/snapshot` returns its newest messages, webhook deliveries, and refused operations.
+A person can see the same messages, events and webhook attempts by opening `url` in a browser.
+
 ## Revision-fenced edits
 
 Agent drafts and publication, template workspaces, and newsletter issues fence writes to the

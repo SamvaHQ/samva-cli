@@ -26,6 +26,7 @@ const whoami = {
     slug: "acme",
     name: "Acme",
     hostedMailDomain: "acme.samva.email",
+    hostedMailDomainSendable: true,
   },
   credential: {
     type: "user",

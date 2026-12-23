@@ -90,6 +90,16 @@ const payloadExample = (operation: PublicOperation): unknown => {
       email: { subject: "Hello", text: "Hello" },
     };
   }
+  // Generated strings never name a time zone.
+  if (operation.operationId === "answering.replaceHours") {
+    return {
+      expectedRevision: 0,
+      hours: {
+        timeZone: "Asia/Kolkata",
+        ranges: [{ weekday: "monday", opens: "09:00", closes: "18:00" }],
+      },
+    };
+  }
   const codec = operation.payload.get("application/json")?.schemas[0];
   return codec === undefined ? undefined : example(codec);
 };

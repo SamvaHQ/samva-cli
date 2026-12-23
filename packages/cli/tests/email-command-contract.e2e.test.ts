@@ -207,6 +207,7 @@ const startDoctorApi = (
     readonly breakOrg?: boolean | undefined;
     readonly domainPhase?: "ready" | "verifying" | "failed" | undefined;
     readonly review?: typeof rejectedReview | typeof approvedReview | undefined;
+    readonly hostedSendable?: boolean | undefined;
   } = {},
 ): Promise<{ url: string; close: () => Promise<void> }> =>
   new Promise((resolve) => {
@@ -246,6 +247,27 @@ const startDoctorApi = (
             checkedAt: null,
             nextCheckAt: null,
             failure: null,
+          }),
+        );
+        return;
+      }
+      if (path === "/v1/whoami") {
+        res.end(
+          JSON.stringify({
+            organization: {
+              id: organization.id,
+              slug: organization.slug,
+              name: organization.name,
+              hostedMailDomain: "acme.samva.email",
+              hostedMailDomainSendable: options.hostedSendable ?? false,
+            },
+            credential: {
+              type: "apiKey",
+              id: "key_1234567890abcdef",
+              name: "ci",
+              start: "samva_sk",
+              access: { mode: "full" },
+            },
           }),
         );
         return;
@@ -451,6 +473,34 @@ describe("email doctor exit contract", () => {
         expect(payload.checks.find((c) => c.name === "Sending domains")?.detail).toBe(
           readyToSend ? "At least one sendable" : "None sendable",
         );
+      } finally {
+        await api.close();
+      }
+    },
+  );
+
+  it.each([
+    [true, "passed", "acme.samva.email can send"],
+    [false, "unavailable", "acme.samva.email cannot send yet. Create a mailbox address on it"],
+  ] as const)(
+    "counts the hosted mail domain towards readyToSend without a domain (sendable: %s)",
+    async (hostedSendable, status, detail) => {
+      const api = await startDoctorApi({ hostedSendable });
+      try {
+        const result = await runCli(["email", "doctor", "--json"], {
+          env: { SAMVA_API_KEY: "samva_sk_test_x", SAMVA_API_URL: api.url },
+        });
+        expect(result.code).toBe(0);
+        const { data } = JSON.parse(result.stdout) as {
+          data: {
+            readyToSend: boolean;
+            checks: ReadonlyArray<{ name: string; status: string; detail: string }>;
+          };
+        };
+        expect(data.readyToSend).toBe(hostedSendable);
+        const hosted = data.checks.find((check) => check.name === "Hosted mail domain");
+        expect(hosted?.status).toBe(status);
+        expect(hosted?.detail).toContain(detail);
       } finally {
         await api.close();
       }

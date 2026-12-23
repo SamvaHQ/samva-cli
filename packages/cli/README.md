@@ -68,6 +68,35 @@ once it is accepted, `send.messageId` names the sent message and `send.threadId`
 `list-thread-messages` shows it there. Delivery to the recipient arrives later as
 `mailbox.message.delivered`: use `samva mailboxes events` or a webhook for long waits.
 
+## Develop against a local server
+
+`samva dev` runs a Samva server on your machine, without an account. It never delivers email or
+WhatsApp messages to recipients. It sends message text to the webhook URLs you register, which can be
+on `http://localhost`. A public URL receives the text too.
+
+```sh
+samva dev                  # http://127.0.0.1:4747; prints the key and a client snippet
+samva dev --port 0 --json  # A free port; one line whose data holds url, apiKey, mailDomain, whatsAppNumber
+```
+
+Set your client's `baseUrl` and `apiKey` to the printed values. The server answers email and WhatsApp
+sends, message status and content, mailboxes, contacts, and webhooks, with the same types and errors
+as the hosted API. An operation it does not support fails with `422` and a message that names it.
+Live keys (`samva_sk_live_...`) are refused. State is in memory, so each start is clean.
+
+Open the address in a browser for the inbox. It shows each email and WhatsApp message as it arrives:
+the rendered email, its headers and events, and every signed webhook attempt with your handler's
+answer. You can deliver a reply, mark an email bounced or complained, receive a WhatsApp message, or
+reset the server. Remote images load, and links open in a new tab.
+
+Tests can play the other side over HTTP under `/_samva`: answer a message, deliver a new email or
+WhatsApp message, report a bounce or a complaint, or close the WhatsApp customer service window.
+
+```sh
+curl -X POST http://127.0.0.1:4747/_samva/messages/msg_.../reply \
+  -H "content-type: application/json" -d '{"text":"Yes, please."}'
+```
+
 ## Shell completions
 
 Generate a completion script from the installed CLI. Regenerate it after upgrading the CLI.
@@ -547,7 +576,7 @@ samva help --json
 samva email send --help
 ```
 
-Run `samva --help` for the full command list. The command families cover sign-in and
+Run `samva --help` for the full command list. `samva dev` runs a local server. The command families cover sign-in and
 organizations (`login`, `logout`, `org`, `profile`), sending and receiving (`email`, `messages`,
 `whatsapp`, `mailboxes`, `agents`, `scheduled-messages`), audiences and campaigns (`contacts`,
 `campaigns`, `journeys`, `newsletters`, `topics`, `subscriptions`, `suppressions`), content
@@ -567,9 +596,9 @@ samva webhooks test wep_abc123 --data @payload.json --json
 ```
 
 `samva email doctor` reports resolved profile, API URL, auth source, organization access, the send
-review decision, sendable domain and verified sender counts, and domain-verification readback.
-`readyToSend` is true when a production send would be admitted and at least one domain or sender can
-carry it. It is read-only and does not inspect receiving configuration, check DNS itself, send an
+review decision, whether the hosted mail domain can send, sendable domain and verified sender counts,
+and domain-verification readback. `readyToSend` is true when a production send would be admitted and
+the hosted mail domain, a domain or a sender can carry it. It is read-only and does not inspect receiving configuration, check DNS itself, send an
 email, or replay fixtures.
 Each check is `passed`, `failed`, or
 `unavailable`. A `failed` check carries the underlying error detail; `unavailable`, such as no

@@ -8,6 +8,7 @@ import { apiErrorGuidance, CliUsageError, SamvaCliError } from "../errors";
 import { getClientProvider } from "../lib/client";
 import { printJsonLine, warningEnvelope, writeOutput } from "../lib/output";
 import { commandNameFromArgv, type OutputMode, outputModeFromArgv } from "../lib/runtime";
+import { untilInterrupted } from "../lib/until-interrupted";
 
 type StreamFailure = Stream.Error<ReturnType<typeof Mailboxes.events>>;
 type StreamError = CliUsageError | SamvaCliError;
@@ -93,33 +94,6 @@ const streamError = (failure: StreamFailure): StreamError => {
     },
   });
 };
-
-/**
- * Stop the stream on Ctrl+C. The streaming command owns the signal: `runMain` otherwise
- * interrupts it with exit 130.
- */
-const untilInterrupted = <A, E, R>(
-  run: (interrupted: Effect.Effect<void>) => Effect.Effect<A, E, R>,
-) =>
-  Effect.acquireUseRelease(
-    Effect.sync(() => {
-      const previous = process.rawListeners("SIGINT");
-      for (const handler of previous) process.off("SIGINT", handler);
-      return previous;
-    }),
-    () =>
-      run(
-        Effect.callback<void>((resume) => {
-          const handler = () => resume(Effect.void);
-          process.once("SIGINT", handler);
-          return Effect.sync(() => process.off("SIGINT", handler));
-        }),
-      ),
-    (previous) =>
-      Effect.sync(() => {
-        for (const handler of previous) process.on("SIGINT", handler);
-      }),
-  );
 
 /** How long Ctrl+C waits for an event handler that is still running before it stops anyway. */
 const HANDLER_DRAIN = "2 seconds";

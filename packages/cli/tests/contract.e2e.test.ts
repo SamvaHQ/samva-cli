@@ -253,6 +253,28 @@ const startDoctorApi = (): Promise<{
         res.end("pong");
         return;
       }
+      if (path === "/v1/whoami") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            organization: {
+              id: "org_1234567890abcdefgh",
+              slug: "acme",
+              name: "Acme",
+              hostedMailDomain: "acme.samva.email",
+              hostedMailDomainSendable: false,
+            },
+            credential: {
+              type: "apiKey",
+              id: "key_1234567890abcdef",
+              name: "ci",
+              start: "samva_sk",
+              access: { mode: "full" },
+            },
+          }),
+        );
+        return;
+      }
       const emptyPage = { items: [], nextCursor: null };
       const body = path.startsWith("/v1/organizations/current")
         ? {
@@ -514,6 +536,7 @@ const startApi = (): Promise<{
               slug: "key-org",
               name: "Key Org",
               hostedMailDomain: "original-handle.samva.email",
+              hostedMailDomainSendable: true,
             },
             credential: {
               type: "apiKey",
@@ -1001,6 +1024,7 @@ describe("--json stdout purity", () => {
           slug: "key-org",
           name: "Key Org",
           hostedMailDomain: "original-handle.samva.email",
+          hostedMailDomainSendable: true,
         },
         credential: { type: "apiKey", id: "key_1234567890abcdef", name: "ci" },
       });

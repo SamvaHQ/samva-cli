@@ -22,7 +22,7 @@ import {
   formatErrorDetails,
 } from "./errors";
 import { helpDocJson, markRequiredFlags } from "./lib/help-json";
-import { printJsonError, resultEnvelope, writeOutput } from "./lib/output";
+import { isResultWritten, printJsonError, resultEnvelope, writeOutput } from "./lib/output";
 import {
   commandNameFromArgv,
   isKnownRootCommand,
@@ -150,6 +150,7 @@ export const runCli = <Name extends string, Input, ContextInput, CommandError>(
         }
         return;
       }
+      if (isResultWritten() && state.lines.length === 0) return;
       const data = yield* Effect.try({
         try: () => {
           const [line, ...rest] = state.lines;

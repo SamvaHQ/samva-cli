@@ -8,6 +8,7 @@ import { brandsCommand } from "../commands/brands";
 import { campaignsCommand } from "../commands/campaigns";
 import { contactsCommand } from "../commands/contacts";
 import { conversationsCommand } from "../commands/conversations";
+import { devCommand } from "../commands/dev";
 import { emailCommand } from "../commands/email";
 import { eventsCommand } from "../commands/events";
 import { feedbackCommand } from "../commands/feedback";
@@ -38,6 +39,7 @@ const curatedRootCommands = [
   loginCommand,
   logoutCommand,
   orgCommand,
+  devCommand,
   emailCommand,
   messagesCommand,
   logsCommand,

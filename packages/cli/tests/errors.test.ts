@@ -355,7 +355,7 @@ describe("API recovery metadata", () => {
           verifiedDomains: [],
         }),
       )?.next,
-    ).toContain("Verify a domain or a sender");
+    ).toContain("samva org current shows the hosted mail domain");
   });
   it.each(["UnauthorizedError", "ForbiddenError"])("uses auth exit code for %s", (tag) => {
     expect(
