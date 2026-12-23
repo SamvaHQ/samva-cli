@@ -1,3 +1,13 @@
+## @samva/cli-darwin-arm64@0.61.1
+
+### Replies to threads you started arrive in the inbox
+
+When someone replies to a thread you started with a send, the thread now moves from `sent` to
+`inbox`, so listing `folder: "inbox"` with `unread: true` finds every new reply. The thread still
+lists under `folder: "sent"`. In a personal mailbox, a reply also returns a thread you archived,
+unless a filter archived it. Threads filed elsewhere stay put, and a thread answered before this
+change moves on its next reply.
+
 ## @samva/cli-darwin-arm64@0.61.0
 
 ### Choose who answers calls and WhatsApp messages by hour

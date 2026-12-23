@@ -48,9 +48,9 @@ Read a conversation with `samva mailboxes read '<Samva Mail thread link>'` or
 `samva mailboxes read mbx_... thread_...`. To read one message, pass its `msg_...` ID in place of the
 thread ID. `read --web` opens the thread. Use `reply --draft` with a link or with mailbox and
 message IDs to save an email reply for review. Use `send --draft` to save a new draft.
-A thread you started with a send stays
-in the `sent` folder when replies arrive, so `threads --folder inbox` omits it: leave `--folder`
-off and add `--unread` to find new replies. `--folder` takes `inbox`, `assigned`, `pending`, `sent`,
+A thread you started with a send is
+in the `sent` folder until someone replies, which moves it to `inbox`, so
+`threads --folder inbox --unread` finds new replies. `--folder` takes `inbox`, `assigned`, `pending`, `sent`,
 `archived`, `trash`, or `spam`.
 
 A send returns an action receipt, not a delivery. A new organization's first sends can wait on email
