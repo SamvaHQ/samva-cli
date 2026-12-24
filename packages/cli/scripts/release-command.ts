@@ -9,7 +9,7 @@ const text = async (stream: Readable): Promise<string> => {
   return output;
 };
 
-/** Packaging keeps its capacity until compiler and archive process groups finish shutdown. */
+/** Resolves once the compiler or archive process group has finished shutting down. */
 export const runReleaseCommand = async (
   command: readonly string[],
   options: {

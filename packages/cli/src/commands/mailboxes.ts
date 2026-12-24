@@ -1140,10 +1140,15 @@ const threads = deriveOverride("threads", threadsFlags, {
     { command: "samva mailboxes threads mbx_1234567890123456 --all --jsonl" },
   ]),
 );
+const PENDING_REPLY_LABELS = {
+  approvalRequired: "needs approval",
+  queued: "being sent",
+  uncertain: "check whether it was sent",
+} as const;
 const allThreadsFlags = {
   includeReplyEvidence: Flag.Boolean("include-reply-evidence").pipe(
     Flag.withDescription(
-      "Show who owes a reply and whether the caller wrote the last outbound email",
+      "Show who owes a reply on email and WhatsApp, whether one is already waiting, and whether the caller wrote the last outbound message",
     ),
     Flag.withDefault(false),
   ),
@@ -1256,6 +1261,8 @@ const allThreads = deriveOverride("all-threads", allThreadsFlags, {
             ],
           ]);
         }
+        if (item.pendingReply)
+          yield* printFields([["Reply waiting", PENDING_REPLY_LABELS[item.pendingReply.state]]]);
         yield* printThread(item);
       }
       if (data.nextCursor !== null) yield* printFields([["Next cursor", data.nextCursor]]);

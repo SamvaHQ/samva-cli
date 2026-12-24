@@ -1,3 +1,23 @@
+## @samva/cli@0.61.2
+
+### Test email locally without specifying `from`
+
+You can now use `@samva/better-auth` and other libraries that omit `from` with `samva dev`.
+Sign-up emails and one-time codes appear in the local inbox from
+`Samva Dev <hello@dev.samva.test>`. Previously, Better Auth returned 200 even when the local
+server rejected the email with `FromAddressRequiredError`. If you pass `from`, the server
+still uses it.
+
+### See which conversations already have a reply waiting
+
+Ask for reply evidence when you list threads across your mailboxes, and each one now carries
+`pendingReply` when a reply is already waiting for approval, being sent or unconfirmed. A
+conversation needs your reply when `replyEvidence.waitingOn` is `us` and `pendingReply` is absent.
+Reply evidence now covers WhatsApp conversations as well as email.
+
+`samva mailboxes all-threads --include-reply-evidence` prints the waiting reply under each
+conversation.
+
 ## @samva/cli@0.61.1
 
 ### Replies to threads you started arrive in the inbox

@@ -70,7 +70,8 @@ describe("mailbox command HTTP contracts", () => {
       version: "a".repeat(64),
     };
     const mailbox = { id: mailboxId, address: "sales@example.com", kind: "shared" };
-    const page = { items: [{ ...thread, mailbox, replyEvidence }], nextCursor: null };
+    const pendingReply = { state: "approvalRequired" };
+    const page = { items: [{ ...thread, mailbox, replyEvidence, pendingReply }], nextCursor: null };
     const args = ["all-threads", "--folder", "sent", "--include-reply-evidence"];
     const json = await run([...args, "--json"], page);
     expect(json.code, json.stderr).toBe(0);
@@ -81,6 +82,7 @@ describe("mailbox command HTTP contracts", () => {
     expect(human.code, human.stderr).toBe(0);
     expect(human.stdout).toContain("Waiting on");
     expect(human.stdout).toContain(messageId);
+    expect(human.stdout).toMatch(/Reply waiting:?\s+needs approval/u);
   });
   it.each([["threads", mailboxId], ["all-threads"]])(
     "forwards wake order from %s",
