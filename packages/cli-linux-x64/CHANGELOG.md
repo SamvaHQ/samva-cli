@@ -1,3 +1,101 @@
+## @samva/cli-linux-x64@0.62.0
+
+### Read why a chat reply failed
+
+A failed WhatsApp or SMS reply in a mailbox conversation now includes a `failureReason` you can show the sender. An email recipient leaves the thread's `undelivered` notice when a later message in the conversation reaches them.
+
+### Read a conversation newest first
+
+Listing a conversation's messages now takes `order`: `desc` returns the newest first, and each next page reaches older messages. It also takes `channel`, to list one channel. Without `order`, messages still come oldest first. Pass a `nextCursor` back with the same `order`.
+
+### Upgrade the CLI for agents on `auto`
+
+**Breaking:** Replace `samva agents continue-on-standard` with `samva agents continue-on-auto`. The old command is gone.
+
+Saved `standard` agents now read as `auto`. On CLI 0.61 and earlier, commands that return an `auto` agent fail.
+
+### A WhatsApp marketing stop no longer blocks replies
+
+If you match consent `source` on `whatsapp_preferences` to find marketing stops, also match `whatsapp_marketing_preference`. These new stops refuse only marketing templates. `CANCEL`, `END`, and `QUIT` no longer opt anyone out of WhatsApp; `STOP`, `STOPALL`, and `UNSUBSCRIBE` still do. SMS and opt-outs already recorded are unchanged.
+
+### Filter mailbox threads by subject, attachment and label name
+
+Thread lists take `subject`, `hasAttachment` and `labelName`. `senders` and `recipient` still match a whole address exactly, and now match part of a name or address too, so `senders: ["acme.com"]` finds everyone at Acme.
+
+### Prevent conflicting draft edits
+
+For conflict detection, pass the draft’s last known `revision` as `expectedRevision` to
+`mailboxes.updateDraft` or use `--revision` with `samva mailboxes update-draft`. Stale revisions
+return `409` without saving. Updates to drafts in the Outbox always return `409`. Cancel the send first.
+
+Your organization’s rules take precedence. With the current revision, OAuth agents can edit drafts
+or change senders without approval. They can also create mailbox labels, remove thread labels and
+pause campaigns without approval.
+
+### Match embedded pictures to their files
+
+Mailbox message attachments now include `contentId` when available. Match it to a `cid:` URL in the same message. Files the body never uses return `isInline: false`.
+
+### Add mailbox addresses while catch-all is off
+
+`mailboxes.create`, `mailboxes.createEndpoint` and `organizations.assignPersonalMailbox` now work on
+a verified domain with receiving on and catch-all off. The domain starts accepting that one address
+and keeps every address it had. This also needs `domains:update`,
+including for an address the domain accepts already.
+
+### Retry a send that timed out
+
+Send again with the same idempotency key when a request times out. If the first request stored the
+message, you get that message back. If it ended without storing one, the retry sends it. While the
+first may still be running, the retry returns `409` with `Retry-After`. Previously such a retry
+could be refused for 24 hours.
+
+Email that hits a brief failure before it is handed over is now tried again.
+
+### Threads say which recipients an email did not reach
+
+Mailbox threads now carry `undelivered` when an email the mailbox sent failed or bounced. It names each recipient that was missed, whether the email was handed over at all, and a `reason` to show the sender. Email that is waiting or being retried is not listed, and the field is absent when everything arrived.
+
+### See why a personal mailbox's email was not sent
+
+Mailbox send receipts now include an optional `review` field that shows the status of a personal email
+stopped by Samva’s automatic check. `GET /v1/mailboxes/{id}/sending-status` reports whether the mailbox
+and its organization can send email and lists stopped emails. Only the signed-in mailbox owner can ask
+for a review in Samva Mail, and the review process for shared mailboxes, API sends and campaigns is
+unchanged.
+
+### Keep saved recipients when you turn on catch-all
+
+`samva email receiving enable <domain-id> --catch-all` no longer clears the exact addresses you saved
+for the domain. They receive again when you turn catch-all off. Pass `--address` to replace them.
+Without `--address`, `--dry-run --json` now omits `addresses` instead of printing `[]`.
+
+### `samva dev` keeps indented text in `replyText`
+
+An indented paragraph in a message that answers and quotes nothing is now part of `replyText`, as on the hosted API. It was treated as quoted history before.
+
+### Campaigns wait at a new organization's sending limits
+
+A campaign larger than a new organization's hourly or daily limit now waits and continues by itself
+until everyone has been sent to. Previously the recipients over the limit were marked failed. While
+it waits, the run is `paused` with `holdReason` set to `starting_limits` and `holdUntil` set to when
+it resumes. `capacityWarning` says how long the audience will take when you schedule the run.
+
+### Retry errors from in front of the API
+
+Both clients retry a `429`, `500`, `502`, `503` or `504` that carries no Samva error, such as a
+gateway's own page, on reads and idempotent writes. Previously the Promise client retried only the
+`504` and the Effect client none.
+
+A retry waits as long as `retryAfterSeconds` or `Retry-After` asks, up to 60 seconds. `isRetryable`
+accepts these errors too, so your own policy built on it retries them.
+
+### Domain removal waits for every mailbox address
+
+Removing a sending domain now returns `409` while any mailbox has an address on it, including a
+paused mailbox and extra addresses. Previously only active mailboxes were counted. Delete the
+mailbox, or give it another address and remove the one on the domain, then remove the domain.
+
 ## @samva/cli-linux-x64@0.61.2
 
 ### Test email locally without specifying `from`

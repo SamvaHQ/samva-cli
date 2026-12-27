@@ -152,7 +152,6 @@ const apiStatuses: Readonly<Record<string, number>> = {
   CredentialsError: 500,
   NotImplementedError: 501,
   UnknownStatusError: 400,
-  WhatsAppTemplateIneligibleError: 422,
   WhatsAppServiceWindowClosedError: 422,
   WhatsAppFlowRefusedError: 422,
   InternalError: 500,

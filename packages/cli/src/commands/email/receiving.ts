@@ -84,7 +84,9 @@ const enable = deriveOverride(
   {
     domainId: Argument.String("domain-id").pipe(Argument.withDescription("Sending domain id")),
     address: Flag.String("address").pipe(
-      Flag.withDescription("Exact recipient address to receive (repeatable)"),
+      Flag.withDescription(
+        "Exact recipient address to receive (repeatable); omit it with --catch-all to keep the saved ones",
+      ),
       Flag.atLeast(0),
     ),
     catchAll: Flag.Boolean("catch-all").pipe(
@@ -123,7 +125,8 @@ const enable = deriveOverride(
         return {
           id: domainId,
           catchAll,
-          addresses: [...address],
+          // The API reads an empty list as clearing the saved addresses, so none passed sends none.
+          ...(address.length === 0 ? {} : { addresses: [...address] }),
           ...(endpointId === undefined ? {} : { endpointId }),
         };
       }),
@@ -136,13 +139,16 @@ const enable = deriveOverride(
         domainId: request.id,
         request: {
           catchAll: request.catchAll,
-          addresses: request.addresses,
+          ...(request.addresses === undefined ? {} : { addresses: request.addresses }),
           ...(request.endpointId === undefined ? {} : { endpointId: request.endpointId }),
         },
       }),
       render: (request) =>
         Console.log(
-          `[dry-run] Would enable receiving for ${request.id} (${request.catchAll ? "catch-all" : request.addresses.join(", ")}).`,
+          `[dry-run] Would enable receiving for ${request.id} (${[
+            ...(request.catchAll ? ["catch-all"] : []),
+            ...(request.addresses ?? ["saved addresses unchanged"]),
+          ].join(", ")}).`,
         ),
     },
     render: (data) => printFields([["Recipients", data.recipients.join(", ")]]),

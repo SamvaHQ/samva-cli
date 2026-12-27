@@ -41,7 +41,7 @@ import {
 import { setupLinks } from "./whatsapp-setup-links";
 
 // WhatsApp commands use authenticated JSON for resources omitted from the public SDK.
-// Connection is completed in the dashboard or through a setup link; proof runners remain scaffolds.
+// Connection is completed in the dashboard or through a setup link.
 
 const E164 = /^\+[1-9]\d{6,14}$/;
 

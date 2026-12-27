@@ -2401,12 +2401,10 @@ describe("email launch mutation contracts", () => {
     ]);
     expect(result.code).toBe(0);
     expect(parseResult(result.stdout)).toMatchObject({
-      request: {
-        catchAll: true,
-        addresses: [],
-        endpointId: "wep_1234567890abcdef",
-      },
+      request: { catchAll: true, endpointId: "wep_1234567890abcdef" },
     });
+    // An empty list would clear the addresses the domain already accepts.
+    expect(result.stdout).not.toContain("addresses");
   });
 
   it.each([

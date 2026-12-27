@@ -193,8 +193,6 @@ const startPackageApi = async (): Promise<{
         referenceId: null,
         createdAt: now,
         updatedAt: now,
-        fromContact: null,
-        toContacts: [],
         recipients: [],
         deliveries: [
           {

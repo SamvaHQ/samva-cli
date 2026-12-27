@@ -290,11 +290,11 @@ describe("mailbox command HTTP contracts", () => {
         _tag: "SenderNotReadyError",
         message: "Sender is getting ready",
         sender: "support@acme.samva.email",
-        retryAfterSeconds: 23,
+        retryAfterSeconds: 2,
       },
       status: 503,
       exit: 1,
-      next: "Wait 23 seconds before retrying.",
+      next: "Wait 2 seconds before retrying.",
     },
     {
       body: {

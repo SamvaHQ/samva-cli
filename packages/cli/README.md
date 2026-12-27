@@ -612,7 +612,8 @@ live and names when mail is routed elsewhere.
 `samva email receiving enable <domain-id> --catch-all [--endpoint <webhook-id>]`
 accepts every address on a verified domain. Mail without a webhook, forwarding rule, or active
 mailbox goes to the domain's chosen unknown-address mailbox, or is dropped by default. Pass
-`--address` for exact recipients instead. The command acts by default; its `--dry-run` is offline
+`--address` for exact recipients instead. `--catch-all` without `--address` keeps the exact addresses
+already saved. The command acts by default; its `--dry-run` is offline
 and does not require credentials or call the API.
 
 `samva email receiving update <domain-id>` changes catch-all destinations in one request.

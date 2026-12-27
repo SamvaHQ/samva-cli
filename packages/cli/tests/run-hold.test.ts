@@ -6,8 +6,9 @@ const rows = (fields: ReadonlyArray<readonly [string, unknown]>) =>
   Object.fromEntries(fields.filter(([, value]) => value !== null && value !== undefined));
 
 describe("run holds", () => {
-  it("names the messaging-limit hold and passes any other reason through", () => {
+  it("names the holds a run lifts itself and passes any other reason through", () => {
     expect(holdLabel("whatsapp_messaging_limit")).toContain("sooner if Meta raises the limit");
+    expect(holdLabel("starting_limits")).toContain("the run resumes on its own");
     expect(holdLabel("onboarding_review:new_sender")).toBe("onboarding_review:new_sender");
     expect(holdLabel(null)).toBeNull();
   });
