@@ -103,6 +103,7 @@ describe("samva api-keys create", () => {
     ["no level", "email", "<resource>=read|write"],
     ["an unknown resource", "bogus=read", "Resources:"],
     ["a read-only resource at write", "analytics=write", "can only be granted read"],
+    ["a send-only resource at read", "announcements=read", "can only be granted write"],
     ["mailboxes", "mailboxes=read", "--mailbox-permission"],
     ["a repeated resource", "email=read", "more than once"],
   ])("refuses a malformed grant (%s)", async (_label, grant, hint) => {
@@ -227,7 +228,8 @@ describe("samva api-keys create grants", () => {
         "--name",
         "ci",
         "--grant",
-        `${resource}=read`,
+        // Announcements can only be sent, so there is nothing to grant at read.
+        `${resource}=${resource === "announcements" ? "write" : "read"}`,
         "--dry-run",
       ]);
       expect(result.code, `${resource}: ${result.stderr}`).toBe(0);

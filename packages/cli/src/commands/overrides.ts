@@ -62,6 +62,8 @@ export const curatedOverrides: Readonly<Record<string, string>> = {
   "campaigns.listRecipients": "campaigns runs recipients",
   "campaigns.preview": "campaigns preview",
   "campaigns.sendTest": "campaigns test",
+  "campaigns.estimateAudience": "campaigns estimate",
+  "campaigns.excludeRecipients": "campaigns exclude",
   "contacts.list": "contacts list",
   "contacts.get": "contacts get",
   "contacts.setConsent": "contacts set-consent",

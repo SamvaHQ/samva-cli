@@ -1,5 +1,10 @@
+import {
+  SERVICE_AUDIENCE_MAX_RECIPIENTS,
+  ServiceAudience,
+} from "@samva/core/campaigns/service-audience";
 import { IssuePin } from "@samva/core/contacts/issues";
 import { contactReferenceLabel } from "@samva/core/contacts/summary";
+import { NamespaceId } from "@samva/core/shared/base";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -14,8 +19,15 @@ import * as Campaigns from "samva/effect/campaigns";
 import { CliUsageError, SamvaCliError } from "../errors";
 import { yesFlag } from "../lib/confirm";
 import { deriveOverride } from "../lib/derive/curated";
+import { namespaceField, namespaceFlag } from "../lib/namespace";
 import { jsonFlag, printFields, truncateForDisplay, withoutSeries } from "../lib/output";
 import { campaignPacingFields } from "../lib/run-hold";
+import { fromFlag, fromNameFlag } from "../lib/sender-flags";
+import {
+  recipientsFlag,
+  resolveServiceAudience,
+  serviceRevisionFlag,
+} from "../lib/service-audience";
 import {
   inputContractIdFlag,
   publicationIdFlag,
@@ -28,6 +40,8 @@ type JsonRecord = { readonly [x: string]: JsonValue };
 type CampaignsCreateRequestJson = Parameters<typeof Campaigns.create>[0];
 /** Ergonomic input for `Campaigns.update`, minus the `id` passed separately. */
 type CampaignsUpdateRequestJson = Omit<Parameters<typeof Campaigns.update>[0], "id">;
+type AudienceInput = CampaignsCreateRequestJson["audience"];
+type Audience = Effect.Success<ReturnType<typeof Campaigns.get>>["audience"];
 
 const CAMPAIGN_STATUSES = ["draft", "archived"] as const;
 const RUN_STATUSES = [
@@ -69,6 +83,43 @@ export const parseTagList = (values: ReadonlyArray<string>): ReadonlyArray<strin
       .filter((entry) => entry.length > 0),
   );
 
+/** A topic audience from resolved flags, leaving out the narrowing nobody asked for. */
+export const topicAudience = (
+  topicId: string,
+  narrowing: {
+    readonly includeTags: ReadonlyArray<string>;
+    readonly excludeTags: ReadonlyArray<string>;
+    readonly contactIds: ReadonlyArray<string>;
+  },
+) => {
+  const given = (values: ReadonlyArray<string>) => (values.length > 0 ? [...values] : undefined);
+  return {
+    topicId,
+    includeTags: given(narrowing.includeTags),
+    excludeTags: given(narrowing.excludeTags),
+    contactIds: given(narrowing.contactIds),
+  };
+};
+
+interface Sender {
+  readonly email: string;
+  readonly name?: string;
+}
+
+const resolveSender = (from: Option.Option<string>, fromName: Option.Option<string>) =>
+  Effect.gen(function* () {
+    const email = Option.getOrUndefined(from);
+    const name = Option.getOrUndefined(fromName);
+    if (email === undefined) {
+      if (name === undefined) return undefined;
+      return yield* new CliUsageError({
+        code: "from_required",
+        message: "--from-name applies with --from.",
+      });
+    }
+    return { email, ...(name === undefined ? {} : { name }) };
+  });
+
 /** Clean inputs for an email campaign, already resolved from flags. */
 export interface CampaignCreateInput {
   readonly name: string;
@@ -82,11 +133,10 @@ export interface CampaignCreateInput {
   readonly inputContractId: string | undefined;
   readonly templateSlug: string | undefined;
   readonly templateData: JsonRecord | undefined;
-  readonly includeTags: ReadonlyArray<string>;
-  readonly excludeTags: ReadonlyArray<string>;
-  readonly contactIds: ReadonlyArray<string>;
-  readonly topicId: string;
+  readonly audience: AudienceInput;
   readonly pageSize: number | undefined;
+  readonly pilotSize?: number | undefined;
+  readonly from?: Sender | undefined;
   readonly tracking: { readonly opens?: boolean; readonly clicks?: boolean } | undefined;
 }
 
@@ -97,13 +147,14 @@ export interface CampaignCreateInput {
 export const assembleCampaignCreatePayload = (
   input: CampaignCreateInput,
 ): CampaignsCreateRequestJson => {
-  const hasPolicy = input.pageSize !== undefined;
+  const hasPolicy = input.pageSize !== undefined || input.pilotSize !== undefined;
   return {
     name: input.name,
     channel: "email",
     content: {
       channel: "email",
       ...(input.issue === undefined ? {} : { issue: input.issue }),
+      ...(input.from === undefined ? {} : { from: input.from }),
       email: {
         subject: input.subject,
         ...(input.preheader === undefined ? {} : { preheader: input.preheader }),
@@ -117,13 +168,13 @@ export const assembleCampaignCreatePayload = (
         ...(input.tracking === undefined ? {} : { tracking: input.tracking }),
       },
     },
-    audience: {
-      topicId: input.topicId,
-      includeTags: input.includeTags.length > 0 ? [...input.includeTags] : undefined,
-      excludeTags: input.excludeTags.length > 0 ? [...input.excludeTags] : undefined,
-      contactIds: input.contactIds.length > 0 ? [...input.contactIds] : undefined,
-    },
-    policy: hasPolicy ? { pageSize: input.pageSize } : undefined,
+    audience: input.audience,
+    policy: hasPolicy
+      ? {
+          pageSize: input.pageSize,
+          ...(input.pilotSize === undefined ? {} : { pilotSize: input.pilotSize }),
+        }
+      : undefined,
   };
 };
 
@@ -229,6 +280,15 @@ const pageSizeFlag = Flag.Int("page-size").pipe(
   Flag.withDescription("Recipients dispatched per batch"),
   Flag.optional,
 );
+const pilotSizeFlag = Flag.Int("pilot-size").pipe(
+  Flag.withSchema(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: SERVICE_AUDIENCE_MAX_RECIPIENTS })),
+  ),
+  Flag.withDescription(
+    `Service announcements only, 1 to ${SERVICE_AUDIENCE_MAX_RECIPIENTS.toLocaleString("en-US")}: the run emails at most this many recipients, then pauses until you run campaigns runs resume --continue-pilot. --page-size is not a checkpoint`,
+  ),
+  Flag.optional,
+);
 const dryRunFlag = Flag.Boolean("dry-run").pipe(
   Flag.withDescription("Validate inputs and print the request payload without calling the API"),
   Flag.withDefault(false),
@@ -285,16 +345,58 @@ const createFlags = {
   inputContractId: inputContractIdFlag,
   templateSlug: templateSlugFlag,
   templateData: templateDataFlag,
+  from: fromFlag,
+  fromName: fromNameFlag,
   includeTags: includeTagsFlag,
   excludeTags: excludeTagsFlag,
   contactIds: contactIdsFlag,
-  topicId: Flag.String("topic-id").pipe(Flag.withDescription("Required topic for this audience")),
+  topicId: Flag.String("topic-id").pipe(
+    Flag.withDescription("Topic for this audience; required unless --service-revision is given"),
+    Flag.optional,
+  ),
+  serviceRevision: serviceRevisionFlag,
+  recipients: recipientsFlag,
+  namespace: namespaceFlag("create"),
   pageSize: pageSizeFlag,
+  pilotSize: pilotSizeFlag,
   trackOpens: trackOpensFlag,
   trackClicks: trackClicksFlag,
   dryRun: dryRunFlag,
   json: jsonFlag,
 };
+
+const isAnnouncement = <A extends { readonly kind?: "topic" | "service" | null | undefined }>(
+  audience: A,
+): audience is Extract<A, { readonly kind: "service" }> => audience.kind === "service";
+
+const announcementFields = (revision: string, recipients: number) =>
+  [
+    ["Audience", "Service announcement"],
+    ["Revision", revision],
+    ["Recipients", String(recipients)],
+  ] as const;
+
+const topicFields = (audience: {
+  readonly topicId: string;
+  readonly includeTags?: ReadonlyArray<string> | null | undefined;
+  readonly excludeTags?: ReadonlyArray<string> | null | undefined;
+  readonly contactIds?: ReadonlyArray<string> | null | undefined;
+}) =>
+  [
+    ["Topic", audience.topicId],
+    ["Include tags", (audience.includeTags ?? []).join(", ")],
+    ["Exclude tags", (audience.excludeTags ?? []).join(", ")],
+    ["Contact ids", (audience.contactIds ?? []).join(", ")],
+  ] as const;
+
+/** A dry run is often kept in a log, so it counts a service announcement's recipients. */
+const withoutAddresses = (request: CampaignsCreateRequestJson) =>
+  isAnnouncement(request.audience)
+    ? {
+        ...request,
+        audience: { ...request.audience, recipients: request.audience.recipients.length },
+      }
+    : request;
 
 const create = deriveOverride("create", createFlags, {
   prepare: (input) =>
@@ -319,6 +421,7 @@ const create = deriveOverride("create", createFlags, {
         inputContractId: Option.getOrUndefined(input.inputContractId),
       });
       const templateDataValue = yield* parseTemplateData(input.templateData);
+      const from = yield* resolveSender(input.from, input.fromName);
 
       if (templateIdValue && templateSlugValue) {
         return yield* new SamvaCliError({
@@ -347,6 +450,34 @@ const create = deriveOverride("create", createFlags, {
         });
       }
 
+      const narrowing = {
+        includeTags: parseTagList(input.includeTags),
+        excludeTags: parseTagList(input.excludeTags),
+        contactIds: parseTagList(input.contactIds),
+      };
+      const announcement = yield* resolveServiceAudience({
+        topicId: input.topicId,
+        revision: input.serviceRevision,
+        recipients: input.recipients,
+        narrowed: Object.values(narrowing).some((values) => values.length > 0),
+      });
+      if (announcement === undefined && Option.isNone(input.topicId))
+        return yield* new CliUsageError({
+          code: "audience_required",
+          message:
+            "Pass --topic-id, or --service-revision with --recipients for a service announcement.",
+        });
+      if (announcement === undefined && Option.isSome(input.namespace))
+        return yield* new CliUsageError({
+          code: "topic_namespace",
+          message: "A topic campaign takes its topic's namespace. Omit --namespace.",
+        });
+      if (announcement === undefined && Option.isSome(input.pilotSize))
+        return yield* new CliUsageError({
+          code: "topic_pilot",
+          message: "Only a service announcement has a pilot. Omit --pilot-size.",
+        });
+
       return assembleCampaignCreatePayload({
         name: input.name,
         subject: Option.getOrUndefined(input.subject),
@@ -359,11 +490,13 @@ const create = deriveOverride("create", createFlags, {
         inputContractId: reference.inputContractId,
         templateSlug: templateSlugValue,
         templateData: templateDataValue,
-        includeTags: parseTagList(input.includeTags),
-        excludeTags: parseTagList(input.excludeTags),
-        contactIds: parseTagList(input.contactIds),
-        topicId: input.topicId,
+        audience:
+          announcement === undefined
+            ? topicAudience(Option.getOrThrow(input.topicId), narrowing)
+            : { ...announcement, ...namespaceField(input.namespace) },
         pageSize: Option.getOrUndefined(input.pageSize),
+        pilotSize: Option.getOrUndefined(input.pilotSize),
+        from,
         tracking:
           Option.isSome(input.trackOpens) || Option.isSome(input.trackClicks)
             ? {
@@ -380,18 +513,19 @@ const create = deriveOverride("create", createFlags, {
   call: (request) => Campaigns.create(request),
   failure: "Failed to create campaign",
   preview: {
-    data: (request) => ({ dryRun: true, request }),
+    data: (request) => ({ dryRun: true, request: withoutAddresses(request) }),
     render: (request) =>
       Effect.gen(function* () {
         yield* Effect.logInfo("Dry run — no campaign created.\n");
         yield* printFields([
           ["Name", request.name],
-          ["Topic", request.audience.topicId],
-          ["Include tags", (request.audience.includeTags ?? []).join(", ")],
-          ["Exclude tags", (request.audience.excludeTags ?? []).join(", ")],
-          ["Contact ids", (request.audience.contactIds ?? []).join(", ")],
+          ...(isAnnouncement(request.audience)
+            ? announcementFields(request.audience.revision, request.audience.recipients.length)
+            : topicFields(request.audience)),
         ]);
-        yield* Console.log(`\nPayload:\n${truncateForDisplay(JSON.stringify(request, null, 2))}`);
+        yield* Console.log(
+          `\nPayload:\n${truncateForDisplay(JSON.stringify(withoutAddresses(request), null, 2))}`,
+        );
       }),
   },
   render: (data) =>
@@ -406,8 +540,15 @@ const create = deriveOverride("create", createFlags, {
       yield* Effect.logInfo(`\nCreate a run:  samva campaigns runs create ${data.id}`);
     }),
 }).pipe(
-  Command.withDescription("Create an email campaign targeting tags or explicit contacts"),
+  Command.withDescription(
+    "Create an email campaign for a topic's subscribers, or a service announcement for named recipients",
+  ),
   Command.withExamples([
+    {
+      command:
+        'samva campaigns create --name "Terms update" --template-slug terms-update --service-revision terms-2027-03 --recipients accounts.json',
+      description: "Service announcement; needs announcements:send",
+    },
     {
       command:
         'samva campaigns create --topic-id tpc_1234567890abcdef --name "Spring launch" --subject "We are live" --html "<h1>Hi</h1>" --include-tags newsletter,customers',
@@ -423,6 +564,18 @@ const create = deriveOverride("create", createFlags, {
 
 const listFlags = {
   status: campaignStatusFlag,
+  revision: Flag.String("revision").pipe(
+    Flag.withSchema(ServiceAudience.ServiceRevision),
+    Flag.withDescription(
+      "Only the service announcement created with this revision; add --namespace when several namespaces use it",
+    ),
+    Flag.optional,
+  ),
+  namespace: Flag.String("namespace").pipe(
+    Flag.withSchema(NamespaceId),
+    Flag.withDescription("Only service announcements in this namespace (ns_...)"),
+    Flag.optional,
+  ),
   cursor: cursorFlag,
   limit: limitFlag,
   all: allFlag,
@@ -432,6 +585,8 @@ const listFlags = {
 const list = deriveOverride("list", listFlags, {
   mapInput: (input) => ({
     status: Option.getOrUndefined(input.status),
+    revision: Option.getOrUndefined(input.revision),
+    ...namespaceField(input.namespace),
     cursor: Option.getOrUndefined(input.cursor),
     limit: Option.getOrUndefined(input.limit),
   }),
@@ -443,10 +598,15 @@ const list = deriveOverride("list", listFlags, {
     withCursor: (request, cursor) => ({ ...request, cursor }),
     mapItem: withoutSeries,
   },
-  render: (data) =>
+  render: (data, input) =>
     Effect.gen(function* () {
       if (data.items.length === 0) {
-        return yield* Console.log("No campaigns yet. Create one with `samva campaigns create`.");
+        const filtered = [input.status, input.revision, input.namespace].some(Option.isSome);
+        return yield* Console.log(
+          filtered
+            ? "No campaigns matched."
+            : "No campaigns yet. Create one with `samva campaigns create`.",
+        );
       }
       for (const campaign of data.items) {
         yield* printFields([
@@ -464,6 +624,10 @@ const list = deriveOverride("list", listFlags, {
   Command.withExamples([
     { command: "samva campaigns list" },
     { command: "samva campaigns list --status draft --json" },
+    {
+      command: "samva campaigns list --revision terms-2027-03",
+      description: "Find a service announcement by its revision",
+    },
     { command: "samva campaigns list --all --jsonl", description: "Stream every page as JSONL" },
   ]),
 );
@@ -473,12 +637,7 @@ const printCampaign = (campaign: {
   readonly name: string;
   readonly channel: string;
   readonly definition: { readonly state: string };
-  readonly audience: {
-    readonly topicId: string;
-    readonly includeTags?: ReadonlyArray<string> | null | undefined;
-    readonly excludeTags?: ReadonlyArray<string> | null | undefined;
-    readonly contactIds?: ReadonlyArray<string> | null | undefined;
-  };
+  readonly audience: Audience;
   readonly createdAt: string;
   readonly updatedAt: string;
 }) =>
@@ -487,10 +646,14 @@ const printCampaign = (campaign: {
     ["Name", campaign.name],
     ["Channel", campaign.channel],
     ["Definition", campaign.definition.state],
-    ["Topic", campaign.audience.topicId],
-    ["Include tags", (campaign.audience.includeTags ?? []).join(", ")],
-    ["Exclude tags", (campaign.audience.excludeTags ?? []).join(", ")],
-    ["Contact ids", (campaign.audience.contactIds ?? []).join(", ")],
+    ...(isAnnouncement(campaign.audience)
+      ? [
+          ...announcementFields(campaign.audience.revision, campaign.audience.inputs),
+          ["Addresses", String(campaign.audience.destinations)] as const,
+          ["Duplicates", String(campaign.audience.duplicates)] as const,
+          ["Invalid", String(campaign.audience.invalid)] as const,
+        ]
+      : topicFields(campaign.audience)),
     ["Created", campaign.createdAt],
     ["Updated", campaign.updatedAt],
   ]);
@@ -651,12 +814,11 @@ const update = deriveOverride("update", updateFlags, {
           : undefined,
         audience:
           hasAudience && Option.isSome(input.topicId)
-            ? {
-                topicId: input.topicId.value,
-                includeTags: includeTagsValue.length > 0 ? includeTagsValue : undefined,
-                excludeTags: excludeTagsValue.length > 0 ? excludeTagsValue : undefined,
-                contactIds: contactIdsValue.length > 0 ? contactIdsValue : undefined,
-              }
+            ? topicAudience(input.topicId.value, {
+                includeTags: includeTagsValue,
+                excludeTags: excludeTagsValue,
+                contactIds: contactIdsValue,
+              })
             : undefined,
         policy: hasPolicy
           ? {
@@ -743,6 +905,8 @@ const printRun = (
     readonly holdReason?: string | null;
     readonly holdUntil?: string | null;
     readonly capacityWarning?: string | null;
+    readonly policySnapshot?: { readonly pilotSize?: number | null };
+    readonly pilotContinuedAt?: string | null;
   },
   options: { readonly warning: boolean } = { warning: true },
 ) =>
@@ -773,8 +937,24 @@ const warnCapacity = (run: { readonly id: string; readonly capacityWarning?: str
   run.capacityWarning ? Console.error(`Warning: ${run.capacityWarning}`) : Effect.void;
 
 const compositionFlags = {
+  campaignId: Flag.String("campaign-id").pipe(
+    Flag.withDescription(
+      "Saved campaign (camp_...), as a run scheduled now would send it (a scheduled service announcement uses exactly what its run sends); takes no content or audience flags",
+    ),
+    Flag.optional,
+  ),
   topicId: Flag.String("topic-id").pipe(
     Flag.withDescription("Topic owning the issue and the campaign audience"),
+    Flag.optional,
+  ),
+  service: Flag.Boolean("service").pipe(
+    Flag.withDescription("Treat the content as a service announcement, which has no topic"),
+    Flag.withDefault(false),
+  ),
+  namespace: Flag.String("namespace").pipe(
+    Flag.withSchema(NamespaceId),
+    Flag.withDescription("Namespace (ns_...) a service announcement is sent for"),
+    Flag.optional,
   ),
   issuePath: issuePathFlag,
   issueCommit: issueCommitFlag,
@@ -787,6 +967,8 @@ const compositionFlags = {
   templateData: templateDataFlag,
   publicationId: publicationIdFlag,
   inputContractId: inputContractIdFlag,
+  from: fromFlag,
+  fromName: fromNameFlag,
   contactId: Flag.String("contact-id").pipe(
     Flag.withDescription(
       "Optional contact for personalization; tests still send to your account email",
@@ -799,8 +981,59 @@ const compositionFlags = {
 
 type CompositionInput = Command.Command.Config.Infer<typeof compositionFlags>;
 
-const compositionRequest = (input: CompositionInput) =>
+const compositionAudience = Effect.fn("compositionAudience")(function* (input: CompositionInput) {
+  if (input.service === Option.isSome(input.topicId))
+    return yield* new CliUsageError({
+      code: "audience_required",
+      message: "Pass either --topic-id, or --service for a service announcement.",
+    });
+  if (Option.isSome(input.topicId)) {
+    if (Option.isSome(input.namespace))
+      return yield* new CliUsageError({
+        code: "topic_namespace",
+        message: "A topic campaign takes its topic's namespace. Omit --namespace.",
+      });
+    return { topicId: input.topicId.value };
+  }
+  if (Option.isSome(input.contactId))
+    return yield* new CliUsageError({
+      code: "service_contact",
+      message: "Every recipient of a service announcement gets the same email. Omit --contact-id.",
+    });
+  return { kind: "service" as const, ...namespaceField(input.namespace) };
+});
+
+const savedCompositionRequest = (campaignId: string, input: CompositionInput) =>
   Effect.gen(function* () {
+    const draftFlags = [
+      input.topicId,
+      input.namespace,
+      input.issuePath,
+      input.issueCommit,
+      input.subject,
+      input.preheader,
+      input.html,
+      input.text,
+      input.templateId,
+      input.templateSlug,
+      input.templateData,
+      input.publicationId,
+      input.inputContractId,
+      input.from,
+      input.fromName,
+    ];
+    if (input.service || draftFlags.some(Option.isSome))
+      return yield* new CliUsageError({
+        code: "mixed_saved_campaign",
+        message:
+          "--campaign-id uses the saved campaign's content and audience. Omit the content, --topic-id, --service and --namespace flags.",
+      });
+    return { campaignId, contactId: Option.getOrUndefined(input.contactId) };
+  });
+
+const draftCompositionRequest = (input: CompositionInput) =>
+  Effect.gen(function* () {
+    const audience = yield* compositionAudience(input);
     const issue = yield* resolveIssue(input.issuePath, input.issueCommit, [
       input.subject,
       input.preheader,
@@ -838,11 +1071,13 @@ const compositionRequest = (input: CompositionInput) =>
       inputContractId: Option.getOrUndefined(input.inputContractId),
     });
     const data = yield* parseTemplateData(input.templateData);
+    const from = yield* resolveSender(input.from, input.fromName);
     return {
-      audience: { topicId: input.topicId },
+      audience,
       content: {
         channel: "email" as const,
         ...(issue === undefined ? {} : { issue }),
+        ...(from === undefined ? {} : { from }),
         email: {
           subject: Option.getOrUndefined(input.subject),
           preheader: Option.getOrUndefined(input.preheader),
@@ -858,22 +1093,33 @@ const compositionRequest = (input: CompositionInput) =>
     };
   });
 
+const compositionRequest = (input: CompositionInput) =>
+  Effect.gen(function* () {
+    return Option.isSome(input.campaignId)
+      ? yield* savedCompositionRequest(input.campaignId.value, input)
+      : yield* draftCompositionRequest(input);
+  });
+
+type CompositionRequest =
+  | {
+      readonly audience: { readonly topicId?: string };
+      readonly content: { readonly issue?: { readonly path: string; readonly commit: string } };
+    }
+  | { readonly campaignId: string };
+
 const compositionPreview = (action: string, label: string) => ({
-  data: (request: { readonly audience: { readonly topicId: string } }) => ({
-    dryRun: true,
-    action,
-    request,
-  }),
-  render: (request: {
-    readonly audience: { readonly topicId: string };
-    readonly content: { readonly issue?: { readonly path: string; readonly commit: string } };
-  }) =>
+  data: (request: CompositionRequest) => ({ dryRun: true, action, request }),
+  render: (request: CompositionRequest) =>
     Effect.gen(function* () {
       yield* printFields([
         ["Action", label],
-        ["Topic", request.audience.topicId],
-        ["Issue", request.content.issue?.path],
-        ["Saved version", request.content.issue?.commit],
+        ...("campaignId" in request
+          ? [["Campaign", request.campaignId] as const]
+          : [
+              ["Audience", request.audience.topicId ?? "Service announcement"] as const,
+              ["Issue", request.content.issue?.path] as const,
+              ["Saved version", request.content.issue?.commit] as const,
+            ]),
       ]);
       yield* Console.log(`\nPayload:\n${truncateForDisplay(JSON.stringify(request, null, 2))}`);
     }),
@@ -893,8 +1139,9 @@ const preview = deriveOverride("preview", compositionFlags, {
       yield* Console.log(`\n${result.text}`);
     }),
 }).pipe(
-  Command.withDescription("Render draft campaign content without sending"),
+  Command.withDescription("Render a draft or saved campaign; sends nothing"),
   Command.withExamples([
+    { command: "samva campaigns preview --campaign-id camp_abc123" },
     {
       command:
         "samva campaigns preview --topic-id tpc_1234567890abcdef --issue-path issues/october.md --issue-commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --json",
@@ -913,12 +1160,105 @@ const sendTest = deriveOverride("test", compositionFlags, {
       yield* Console.log(`Check delivery: samva messages get ${result.id}`);
     }),
 }).pipe(
-  Command.withDescription("Send one draft campaign email to your authenticated account email"),
+  Command.withDescription(
+    "Send one real email of a draft or saved campaign to your own account address",
+  ),
   Command.withExamples([
+    { command: "samva campaigns test --campaign-id camp_abc123" },
     {
       command:
         "samva campaigns test --topic-id tpc_1234567890abcdef --issue-path issues/october.md --issue-commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --json",
     },
+  ]),
+);
+
+const estimate = deriveOverride(
+  "estimate",
+  { campaignId: Argument.String("campaignId"), json: jsonFlag },
+  {
+    mapInput: (input) => ({
+      audience: { kind: "service" as const, campaignId: input.campaignId },
+      channel: "email" as const,
+    }),
+    call: (request) => Campaigns.estimateAudience(request),
+    failure: "Could not estimate the audience",
+    render: (data) =>
+      printFields([
+        ["Addresses", String(data.total)],
+        ["Would receive it now", String(data.eligible)],
+        ...data.excluded.map(
+          ({ reason, count }) => [`Skipped · ${reason}`, String(count)] as const,
+        ),
+      ]),
+  },
+).pipe(
+  Command.withDescription(
+    "Count who a service announcement would reach now, and who it would skip",
+  ),
+  Command.withExamples([{ command: "samva campaigns estimate camp_abc123" }]),
+);
+
+const exclude = deriveOverride(
+  "exclude",
+  {
+    campaignId: Argument.String("campaignId"),
+    references: Flag.String("references").pipe(
+      Flag.withDescription("Recipient references to exclude (comma-separated or repeated)"),
+      Flag.atLeast(0),
+    ),
+    emails: Flag.String("emails").pipe(
+      Flag.withDescription("Recipient addresses to exclude (comma-separated or repeated)"),
+      Flag.atLeast(0),
+    ),
+    dryRun: dryRunFlag,
+    yes: yesFlag(),
+    json: jsonFlag,
+  },
+  {
+    prepare: (input) =>
+      Effect.gen(function* () {
+        const references = parseTagList(input.references);
+        const emails = parseTagList(input.emails);
+        if (references.length === 0 && emails.length === 0)
+          return yield* new CliUsageError({
+            code: "exclusion_required",
+            message: "Pass --references or --emails.",
+          });
+        return { id: input.campaignId, references, emails };
+      }),
+    call: (request) => Campaigns.excludeRecipients(request),
+    failure: "Could not exclude recipients",
+    preview: {
+      data: (request) => ({
+        dryRun: true,
+        action: "campaigns.excludeRecipients",
+        id: request.id,
+        references: request.references,
+        emails: request.emails.length,
+      }),
+      render: (request) =>
+        Console.log(
+          `[dry-run] Would exclude ${request.references.length + request.emails.length} recipients from campaign ${request.id}.`,
+        ),
+    },
+    confirmation: (request) => ({
+      message: `Exclude ${request.references.length + request.emails.length} recipients from campaign ${request.id}? This can't be undone.`,
+      nonInteractiveMessage:
+        "Excluding recipients requires --yes in non-interactive mode. Preview with --dry-run.",
+    }),
+    render: (data) =>
+      printFields([
+        ["Excluded", String(data.excluded)],
+        ["Already settled", String(data.alreadySettled)],
+        ["Unknown", String(data.unknown)],
+      ]),
+  },
+).pipe(
+  Command.withDescription(
+    "Permanently exclude recipients from a service announcement, before or during its run",
+  ),
+  Command.withExamples([
+    { command: "samva campaigns exclude camp_abc123 --references acct_1,acct_2 --yes" },
   ]),
 );
 
@@ -1131,11 +1471,21 @@ const runResume = deriveOverride(
   {
     campaignId: Argument.String("campaignId"),
     runId: Argument.String("runId"),
+    continuePilot: Flag.Boolean("continue-pilot").pipe(
+      Flag.withDescription(
+        "Send the rest of a service announcement whose pilot is waiting for review",
+      ),
+      Flag.withDefault(false),
+    ),
     dryRun: dryRunFlag,
     json: jsonFlag,
   },
   {
-    mapInput: (input) => ({ id: input.campaignId, runId: input.runId }),
+    mapInput: (input) => ({
+      id: input.campaignId,
+      runId: input.runId,
+      ...(input.continuePilot ? { continuePilot: true } : {}),
+    }),
     call: (request) => Campaigns.resumeRun(request),
     failure: "Could not resume run",
     preview: {
@@ -1144,8 +1494,14 @@ const runResume = deriveOverride(
         action: "campaigns.runs.resume",
         campaignId: request.id,
         runId: request.runId,
+        ...(request.continuePilot ? { continuePilot: true } : {}),
       }),
-      render: (request) => Console.log(`[dry-run] Would resume campaign run ${request.runId}.`),
+      render: (request) =>
+        Console.log(
+          request.continuePilot
+            ? `[dry-run] Would continue the pilot of campaign run ${request.runId} and send to everyone left.`
+            : `[dry-run] Would resume campaign run ${request.runId}.`,
+        ),
     },
     render: (data) =>
       Effect.gen(function* () {
@@ -1155,7 +1511,13 @@ const runResume = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Resume a paused campaign run"),
-  Command.withExamples([{ command: "samva campaigns runs resume camp_abc123 crun_def456" }]),
+  Command.withExamples([
+    { command: "samva campaigns runs resume camp_abc123 crun_def456" },
+    {
+      command: "samva campaigns runs resume camp_abc123 crun_def456 --continue-pilot",
+      description: "After reviewing a pilot, send the rest",
+    },
+  ]),
 );
 
 const runCancel = deriveOverride(
@@ -1233,6 +1595,7 @@ const runRecipients = deriveOverride(
         }
         for (const recipient of data.items) {
           yield* printFields([
+            ["Reference", recipient.reference],
             [
               "Contact",
               recipient.contact === null
@@ -1240,7 +1603,11 @@ const runRecipients = deriveOverride(
                 : `${contactReferenceLabel(recipient.contact) ?? "Unnamed contact"} (${recipient.contactId})`,
             ],
             ["Status", recipient.status],
+            ["Delivery", recipient.delivery?.outcome],
+            ["Delivery time", recipient.delivery?.at],
             ["Message ID", recipient.messageId],
+            ["Duplicate of", recipient.duplicateOf],
+            ["Contact details", recipient.contactDetails],
             ["Skipped", recipient.skippedReason],
             ["Failure", recipient.failureReason],
           ]);
@@ -1297,6 +1664,8 @@ export const campaignsCommand = Command.make("campaigns").pipe(
     archive,
     preview,
     sendTest,
+    estimate,
+    exclude,
     report,
     runsCommand,
   ]),

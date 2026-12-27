@@ -1,3 +1,15 @@
+## @samva/cli@0.63.0
+
+### Send a service announcement
+
+**Breaking change.** Upgrade first. Effect SDK 0.72 and CLI 0.62 can fail to list campaigns once a service announcement exists.
+
+Check `audience.kind !== "service"` before reading campaign `topicId` or approval review `topic`. In `listRecipients`, `contact` and `contactId` are nullable.
+
+[Service announcements](https://samva.dev/docs/channels/email/service-announcements) reach a fixed list without topic membership. Opt-outs and blocks apply. Email can fill missing contact details.
+
+`policy.pilotSize` (`--pilot-size`) limits the first send. `continuePilot: true` (`--continue-pilot`) releases the remainder. Check `delivery` for each `reference`.
+
 ## @samva/cli@0.62.0
 
 ### Read why a chat reply failed

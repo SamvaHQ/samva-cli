@@ -14,6 +14,7 @@ import { CliUsageError, SamvaCliError, toCliApiError } from "../../errors";
 import { readAttachments, toSendAttachments } from "../../lib/attachments";
 import { getClientProvider } from "../../lib/client";
 import { jsonFlag, printFields, printJson, truncateForDisplay } from "../../lib/output";
+import { fromFlag, fromNameFlag } from "../../lib/sender-flags";
 import { readStdinUtf8 } from "../../lib/stdin";
 import {
   inputContractIdFlag,
@@ -84,16 +85,6 @@ const timeZoneFlag = Flag.String("time-zone").pipe(
   Flag.withDescription(
     "IANA time zone (for example America/New_York) that a template send renders dates in; defaults to UTC",
   ),
-  Flag.optional,
-);
-const fromFlag = Flag.String("from").pipe(
-  Flag.withDescription(
-    "Sender address: a verified sender or any address on a verified domain. Omitted, the send uses the default sender, else the only verified sender, else fails with FromAddressRequiredError (422) listing verifiedDomains and addresses",
-  ),
-  Flag.optional,
-);
-const fromNameFlag = Flag.String("from-name").pipe(
-  Flag.withDescription("Sender display name; applies with --from"),
   Flag.optional,
 );
 const replyToMessageFlag = Flag.String("reply-to-message-id").pipe(

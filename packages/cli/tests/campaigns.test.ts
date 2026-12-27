@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { assembleCampaignCreatePayload, parseTagList } from "../src/commands/campaigns";
+import {
+  assembleCampaignCreatePayload,
+  parseTagList,
+  topicAudience,
+} from "../src/commands/campaigns";
 
 describe("parseTagList", () => {
   it("flattens comma-separated and repeated values, trimming and dropping blanks", () => {
@@ -25,10 +29,11 @@ describe("assembleCampaignCreatePayload", () => {
       inputContractId: undefined,
       templateSlug: undefined,
       templateData: undefined,
-      includeTags: ["newsletter", "customers"],
-      excludeTags: ["churned"],
-      contactIds: [],
-      topicId: "grp-1",
+      audience: topicAudience("grp-1", {
+        includeTags: ["newsletter", "customers"],
+        excludeTags: ["churned"],
+        contactIds: [],
+      }),
       pageSize: 200,
       tracking: { opens: false, clicks: true },
     });
@@ -58,6 +63,31 @@ describe("assembleCampaignCreatePayload", () => {
     expect(serialized.audience).not.toHaveProperty("contactIds");
   });
 
+  it("carries an announcement's explicit sender and pilot size", () => {
+    const payload = assembleCampaignCreatePayload({
+      name: "Terms",
+      subject: "Terms",
+      html: "<p>Terms</p>",
+      text: undefined,
+      templateId: undefined,
+      publicationId: undefined,
+      inputContractId: undefined,
+      templateSlug: undefined,
+      templateData: undefined,
+      audience: { kind: "service", revision: "terms-1", recipients: [] },
+      pageSize: undefined,
+      pilotSize: 50,
+      from: { email: "legal@acme.test", name: "Acme Legal" },
+      tracking: undefined,
+    });
+
+    expect(JSON.parse(JSON.stringify(payload))).toMatchObject({
+      content: { from: { email: "legal@acme.test", name: "Acme Legal" } },
+      policy: { pilotSize: 50 },
+    });
+    expect(payload.policy).not.toHaveProperty("pageSize", expect.anything());
+  });
+
   it("omits policy entirely when neither policy flag is set", () => {
     const payload = assembleCampaignCreatePayload({
       name: "VIP note",
@@ -69,10 +99,11 @@ describe("assembleCampaignCreatePayload", () => {
       inputContractId: undefined,
       templateSlug: undefined,
       templateData: undefined,
-      includeTags: [],
-      excludeTags: [],
-      contactIds: ["c_1", "c_2"],
-      topicId: "tpc_1234567890abcdef",
+      audience: topicAudience("tpc_1234567890abcdef", {
+        includeTags: [],
+        excludeTags: [],
+        contactIds: ["c_1", "c_2"],
+      }),
       pageSize: undefined,
       tracking: undefined,
     });

@@ -59,6 +59,25 @@ you did not read.
   with `--revision` for edits, and `save` returns the commit that
   `samva campaigns create --issue-path ... --issue-commit` sends. Editing a draft sends no email.
 
+## Service announcements
+
+For required account notices, check `samva campaigns list --revision <revision>` first. Add
+`--namespace <ns>` when scoped. Create a draft with `samva campaigns create`, an explicit
+`--from`, email content, `--service-revision` and `--recipients <file>`. Each JSON entry needs
+a unique `reference` and an `email`. Optional `name` names a new contact. `externalId`, `profile` and
+`metadata` require contact write access. Creation fixes the list, recipient details, content and
+policy. Add `--pilot-size` at creation to pause for review if more people qualify.
+
+Check `samva campaigns preview --campaign-id <id>` and `samva campaigns estimate <id>`.
+`samva campaigns test --campaign-id <id>` sends a real email to the signed-in person.
+Schedule only the reviewed ID with `samva campaigns runs create <id>`. Retry unchanged.
+Never create another revision automatically after a conflict. It could send twice.
+
+Read `samva campaigns runs get <id> <run>` and `samva campaigns runs recipients <id> <run> --all --jsonl`.
+At `pilot_review`, recheck for late bounces and complaints. Only after approval, run
+`samva campaigns runs resume <id> <run> --continue-pilot` to send the rest. Cancelling is final.
+See the [service announcement guide](https://samva.dev/docs/channels/email/service-announcements).
+
 ## Mailboxes
 
 Commands that take ids put the mailbox id first, as in

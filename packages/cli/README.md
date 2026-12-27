@@ -492,8 +492,33 @@ samva campaigns runs recipients <campaign-id> <run-id> --status failed
 
 `--at` is an absolute ISO 8601 instant. `--timezone` is display and audit metadata for a
 scheduled message; it never changes `--at`. `--from` names the sender, a verified sender or an address
-on a verified domain; omitted, the schedule uses the default sender, else the only verified sender. Campaign definitions freeze after their first run. Cancelling a scheduled
-message or campaign run requires confirmation, and dispatch already in progress may still finish.
+on a verified domain; omitted, the schedule uses the default sender, else the only verified sender. Topic campaigns freeze when you schedule their first run.
+Cancelling a scheduled message or campaign run requires confirmation. Dispatch already in progress
+may still finish.
+
+### Service announcements
+
+For a required account notice, [check the revision and preview the draft](https://samva.dev/docs/channels/email/service-announcements?utm_source=readme&utm_medium=cli)
+before creating it. Each entry in `accounts.json` needs a unique `reference` and an `email`.
+Optional `name` names a new contact. To fill blanks with `externalId`, `profile` or `metadata`,
+grant contact write access. A restricted key needs `messages=write` and `announcements=write`.
+Estimates need at least `contacts=read`.
+
+This creates a draft and sends nothing. The list, sender, content and pilot size are fixed.
+
+```sh
+samva campaigns create --name "March maintenance" --service-revision maintenance-2027-03 \
+  --from accounts@example.com --from-name Accounts --recipients accounts.json --pilot-size 25 \
+  --subject "March 8 maintenance" --html "<p>Sign-in will be unavailable March 8 from 02:00 to 03:00 UTC.</p>"
+```
+
+Use the returned ID for `samva campaigns preview --campaign-id <id>` and
+`samva campaigns estimate <id>`. To email yourself a real test, run
+`samva campaigns test --campaign-id <id>`. After review, `samva campaigns runs create <id>`
+starts sending. Check `samva campaigns runs get <id> <run>` and
+`samva campaigns runs recipients <id> <run> --all --jsonl`. If the run pauses for
+`pilot_review`, recheck delivery before using `samva campaigns runs resume <id> <run> --continue-pilot`
+to send the rest. Cancelling ends that revision for good.
 
 ## Contacts
 

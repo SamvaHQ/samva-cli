@@ -43,6 +43,39 @@ describe("run holds", () => {
     expect(rows(campaignPacingFields(run, { warning: false }))).toEqual({});
   });
 
+  it("gives the command that continues a run paused after its pilot", () => {
+    const run = {
+      id: "crun_1234567890abcdef",
+      campaignId: "camp_1234567890abcdef",
+      status: "paused",
+      holdReason: "pilot_review",
+      policySnapshot: { pilotSize: 50 },
+      pilotContinuedAt: null,
+    };
+    expect(rows(campaignPacingFields(run, { warning: false }))).toEqual({
+      Held: holdLabel("pilot_review"),
+      "Continue with":
+        "samva campaigns runs resume camp_1234567890abcdef crun_1234567890abcdef --continue-pilot",
+      "Pilot size": 50,
+    });
+    expect(
+      rows(campaignPacingFields({ ...run, status: "cancelled" }, { warning: false })),
+    ).not.toHaveProperty("Continue with");
+    expect(
+      rows(
+        campaignPacingFields(
+          {
+            ...run,
+            status: "completed",
+            holdReason: null,
+            pilotContinuedAt: "2026-10-26T00:00:00Z",
+          },
+          { warning: false },
+        ),
+      ),
+    ).toEqual({ "Pilot size": 50, "Pilot continued": "2026-10-26T00:00:00Z" });
+  });
+
   it("shows a held journey run's reason and resume time", () => {
     expect(
       rows(

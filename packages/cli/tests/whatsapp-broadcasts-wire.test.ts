@@ -55,6 +55,7 @@ const scheduledRun = onContract(CampaignRunResponse, {
   holdReason: null,
   holdDomainId: null,
   holdUntil: null,
+  pilotContinuedAt: null,
   capacityWarning: null,
   lastContactId: null,
   createdBy: "user_1",

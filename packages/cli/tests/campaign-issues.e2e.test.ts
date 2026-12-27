@@ -73,6 +73,7 @@ const startApi = async () => {
         holdReason: null,
         holdDomainId: null,
         holdUntil: null,
+        pilotContinuedAt: null,
         capacityWarning: null,
         lastContactId: null,
         idempotencyKey: "run-1",

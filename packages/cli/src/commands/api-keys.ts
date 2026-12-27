@@ -75,7 +75,7 @@ const parseGrant = (raw: string) => {
   if (!apiKeyAccessLevels(resource).includes(level)) {
     return new CliUsageError({
       code: "invalid_grant",
-      message: `${resource} can only be granted read access.`,
+      message: `${resource} can only be granted ${apiKeyAccessLevels(resource).join(" or ")} access.`,
     });
   }
   return { resource, level } as const;

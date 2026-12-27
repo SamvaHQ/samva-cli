@@ -245,6 +245,7 @@ describe("topic issue CLI subprocess contract", () => {
       skippedCount: 0,
       pendingCount: 0,
       estimatedCompletionAt: null,
+      holdReason: null,
     };
     const items = [
       { path: "issues/august.md", title: null, latestSend: null },
