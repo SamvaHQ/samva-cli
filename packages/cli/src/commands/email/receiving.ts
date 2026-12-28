@@ -76,7 +76,7 @@ const status = deriveOverride(
   Command.withDescription(
     "Report each prerequisite for receiving a domain's mail at Samva, in order, with a live MX lookup",
   ),
-  Command.withExamples([{ command: "samva email receiving status dom_abc123 --json" }]),
+  Command.withExamples([{ command: "samva email receiving status $DOMAIN_ID --json" }]),
 );
 
 const enable = deriveOverride(
@@ -159,16 +159,16 @@ const enable = deriveOverride(
   ),
   Command.withExamples([
     {
-      command: "samva email receiving enable dom_abc123 --catch-all --endpoint wep_abc123",
+      command: "samva email receiving enable $DOMAIN_ID --catch-all --endpoint $ENDPOINT_ID",
     },
     {
-      command: "samva email receiving enable dom_abc123 --catch-all",
+      command: "samva email receiving enable $DOMAIN_ID --catch-all",
     },
     {
-      command: "samva email receiving enable dom_abc123 --address replies@example.com --dry-run",
+      command: "samva email receiving enable $DOMAIN_ID --address replies@example.com --dry-run",
     },
     {
-      command: "samva email receiving enable dom_abc123 --address replies@example.com",
+      command: "samva email receiving enable $DOMAIN_ID --address replies@example.com",
     },
   ]),
 );
@@ -268,20 +268,20 @@ const update = deriveOverride(
     "Update catch-all routing atomically. Omitted destinations stay unchanged; mailbox routing applies when no webhook is configured",
   ),
   Command.withExamples([
-    { command: "samva email receiving update dom_abc123 --endpoint wep_abc123" },
+    { command: "samva email receiving update $DOMAIN_ID --endpoint $ENDPOINT_ID" },
     {
       command:
-        "samva email receiving update dom_abc123 --clear-endpoint --unknown-recipient-mailbox mbx_abc123 --dry-run --json",
+        "samva email receiving update $DOMAIN_ID --clear-endpoint --unknown-recipient-mailbox $MAILBOX_ID --dry-run --json",
     },
     {
       command:
-        "samva email receiving update dom_abc123 --clear-endpoint --clear-unknown-recipient-mailbox",
+        "samva email receiving update $DOMAIN_ID --clear-endpoint --clear-unknown-recipient-mailbox",
     },
   ]),
 );
 
 export const receivingCommand = Command.make("receiving").pipe(
   Command.withDescription("Move a domain's inbound email to Samva and check what is left to do"),
-  Command.withExamples([{ command: "samva email receiving status dom_abc123" }]),
+  Command.withExamples([{ command: "samva email receiving status $DOMAIN_ID" }]),
   Command.withSubcommands([status, enable, update]),
 );

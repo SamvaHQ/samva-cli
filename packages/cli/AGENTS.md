@@ -16,8 +16,8 @@ API 401 and 403 exit `4`, a timed-out wait exits `124`, and other failures exit 
 result was printed. Human mode prints the same message and recovery step. Text help marks required
 flags with `(required)` and every `--yes` as required outside a terminal.
 
-Commands take ids, never slugs. An argument that is not an id fails with the command that lists
-them (`samva mailboxes list` for a mailbox id), in `next` and on the `Try:` line.
+Use IDs for resource arguments. `samva org use <slug>` selects an organization by slug. For a mailbox ID, run
+`samva mailboxes list`. An invalid ID points to the list command in `next` and on the `Try:` line.
 
 Every public operation has a command; derived commands turn path parameters into positionals and
 scalar inputs into flags, and an array flag repeats once per value. Pass a nested payload whole with
@@ -62,7 +62,7 @@ you did not read.
 ## Service announcements
 
 For required account notices, check `samva campaigns list --revision <revision>` first. Add
-`--namespace <ns>` when scoped. Create a draft with `samva campaigns create`, an explicit
+`--namespace <ns>` for the target namespace with an organization credential. Page through all results and match both revision and namespace, including null. Create a draft with `samva campaigns create`, an explicit
 `--from`, email content, `--service-revision` and `--recipients <file>`. Each JSON entry needs
 a unique `reference` and an `email`. Optional `name` names a new contact. `externalId`, `profile` and
 `metadata` require contact write access. Creation fixes the list, recipient details, content and
@@ -70,7 +70,7 @@ policy. Add `--pilot-size` at creation to pause for review if more people qualif
 
 Check `samva campaigns preview --campaign-id <id>` and `samva campaigns estimate <id>`.
 `samva campaigns test --campaign-id <id>` sends a real email to the signed-in person.
-Schedule only the reviewed ID with `samva campaigns runs create <id>`. Retry unchanged.
+Schedule only the reviewed ID with `samva campaigns runs create <id>`. Read the original campaign and runs after an uncertain result before retrying unchanged.
 Never create another revision automatically after a conflict. It could send twice.
 
 Read `samva campaigns runs get <id> <run>` and `samva campaigns runs recipients <id> <run> --all --jsonl`.
@@ -112,8 +112,8 @@ Confirming a send: poll `actions get <mailbox-id> <action-id> --json` until `sta
 held by email onboarding review stays `queued`; `samva email doctor` and
 `samva email review status` report the review.
 
-A thread a send started stays in the `sent` folder when replies arrive, so `threads --folder inbox`
-omits it; to find replies, omit `--folder` and pass `--unread`.
+Replies appear in Inbox and the conversation remains discoverable in Sent.
+Find unread replies with `threads --folder inbox --unread`.
 
 Free-form WhatsApp text outside the customer's 24-hour window fails with
 `WhatsAppServiceWindowClosedError`; send an approved template instead.

@@ -551,12 +551,12 @@ const create = deriveOverride("create", createFlags, {
     },
     {
       command:
-        'samva campaigns create --topic-id tpc_1234567890abcdef --name "Spring launch" --subject "We are live" --html "<h1>Hi</h1>" --include-tags newsletter,customers',
+        'samva campaigns create --topic-id $TOPIC_ID --name "Spring launch" --subject "We are live" --html "<h1>Hi</h1>" --include-tags newsletter,customers',
       description: "Campaign to tagged contacts",
     },
     {
       command:
-        'samva campaigns create --topic-id tpc_1234567890abcdef --name "VIP note" --subject Hi --html "<p>Hello</p>" --text Hello --contact-ids c_1 --contact-ids c_2 --dry-run',
+        'samva campaigns create --topic-id $TOPIC_ID --name "VIP note" --subject Hi --html "<p>Hello</p>" --text Hello --contact-ids $FIRST_CONTACT_ID --contact-ids $SECOND_CONTACT_ID --dry-run',
       description: "Target explicit contacts and preview the payload",
     },
   ]),
@@ -669,7 +669,7 @@ const get = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Show a campaign by id"),
-  Command.withExamples([{ command: "samva campaigns get camp_abc123" }]),
+  Command.withExamples([{ command: "samva campaigns get $CAMPAIGN_ID" }]),
 );
 
 const updateFlags = {
@@ -838,10 +838,10 @@ const update = deriveOverride("update", updateFlags, {
 }).pipe(
   Command.withDescription("Update a draft campaign before its first run"),
   Command.withExamples([
-    { command: 'samva campaigns update camp_abc123 --name "August launch"' },
+    { command: 'samva campaigns update $CAMPAIGN_ID --name "August launch"' },
     {
       command:
-        "samva campaigns update camp_abc123 --template-slug august-launch --topic-id tpc_1234567890abcdef --include-tags newsletter",
+        "samva campaigns update $CAMPAIGN_ID --template-slug august-launch --topic-id $TOPIC_ID --include-tags newsletter",
       description: "Replace content and audience while the definition is still editable",
     },
   ]),
@@ -881,8 +881,8 @@ const archive = deriveOverride(
 ).pipe(
   Command.withDescription("Archive a campaign"),
   Command.withExamples([
-    { command: "samva campaigns archive camp_abc123 --dry-run" },
-    { command: "samva campaigns archive camp_abc123 --yes" },
+    { command: "samva campaigns archive $CAMPAIGN_ID --dry-run" },
+    { command: "samva campaigns archive $CAMPAIGN_ID --yes" },
   ]),
 );
 
@@ -1141,10 +1141,10 @@ const preview = deriveOverride("preview", compositionFlags, {
 }).pipe(
   Command.withDescription("Render a draft or saved campaign; sends nothing"),
   Command.withExamples([
-    { command: "samva campaigns preview --campaign-id camp_abc123" },
+    { command: "samva campaigns preview --campaign-id $CAMPAIGN_ID" },
     {
       command:
-        "samva campaigns preview --topic-id tpc_1234567890abcdef --issue-path issues/october.md --issue-commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --json",
+        "samva campaigns preview --topic-id $TOPIC_ID --issue-path issues/october.md --issue-commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --json",
     },
   ]),
 );
@@ -1164,10 +1164,10 @@ const sendTest = deriveOverride("test", compositionFlags, {
     "Send one real email of a draft or saved campaign to your own account address",
   ),
   Command.withExamples([
-    { command: "samva campaigns test --campaign-id camp_abc123" },
+    { command: "samva campaigns test --campaign-id $CAMPAIGN_ID" },
     {
       command:
-        "samva campaigns test --topic-id tpc_1234567890abcdef --issue-path issues/october.md --issue-commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --json",
+        "samva campaigns test --topic-id $TOPIC_ID --issue-path issues/october.md --issue-commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --json",
     },
   ]),
 );
@@ -1195,7 +1195,7 @@ const estimate = deriveOverride(
   Command.withDescription(
     "Count who a service announcement would reach now, and who it would skip",
   ),
-  Command.withExamples([{ command: "samva campaigns estimate camp_abc123" }]),
+  Command.withExamples([{ command: "samva campaigns estimate $CAMPAIGN_ID" }]),
 );
 
 const exclude = deriveOverride(
@@ -1258,7 +1258,7 @@ const exclude = deriveOverride(
     "Permanently exclude recipients from a service announcement, before or during its run",
   ),
   Command.withExamples([
-    { command: "samva campaigns exclude camp_abc123 --references acct_1,acct_2 --yes" },
+    { command: "samva campaigns exclude $CAMPAIGN_ID --references acct_1,acct_2 --yes" },
   ]),
 );
 
@@ -1278,7 +1278,7 @@ const runCreate = deriveOverride(
         if (atValue !== undefined && !isAbsoluteInstant(atValue)) {
           return yield* new SamvaCliError({
             message:
-              "--at must be an absolute ISO 8601 instant with Z or an offset, e.g. 2026-08-01T09:00:00Z.",
+              "--at must be an absolute ISO 8601 instant with Z or an offset, using a future time.",
           });
         }
         return {
@@ -1316,9 +1316,9 @@ const runCreate = deriveOverride(
 ).pipe(
   Command.withDescription("Create a run for a campaign (starts immediately without --at)"),
   Command.withExamples([
-    { command: "samva campaigns runs create camp_abc123", description: "Start now" },
+    { command: "samva campaigns runs create $CAMPAIGN_ID", description: "Start now" },
     {
-      command: "samva campaigns runs create camp_abc123 --at 2026-08-01T09:00:00Z",
+      command: "samva campaigns runs create $CAMPAIGN_ID --at $SCHEDULED_FOR",
       description: "Start at a future time",
     },
   ]),
@@ -1372,7 +1372,7 @@ const runList = deriveOverride(
   },
 ).pipe(
   Command.withDescription("List runs for a campaign"),
-  Command.withExamples([{ command: "samva campaigns runs list camp_abc123" }]),
+  Command.withExamples([{ command: "samva campaigns runs list $CAMPAIGN_ID" }]),
 );
 
 const runGet = deriveOverride(
@@ -1386,7 +1386,7 @@ const runGet = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Show a campaign run"),
-  Command.withExamples([{ command: "samva campaigns runs get camp_abc123 crun_def456" }]),
+  Command.withExamples([{ command: "samva campaigns runs get $CAMPAIGN_ID $RUN_ID" }]),
 );
 
 const report = deriveOverride(
@@ -1429,8 +1429,8 @@ const report = deriveOverride(
     "Show an email run's recipient report; opens and clicks are directional unique-recipient counts with machine observations excluded, and --json keeps the engagement.measurement marker",
   ),
   Command.withExamples([
-    { command: "samva campaigns report camp_abc123 crun_def456" },
-    { command: "samva campaigns report camp_abc123 crun_def456 --json" },
+    { command: "samva campaigns report $CAMPAIGN_ID $RUN_ID" },
+    { command: "samva campaigns report $CAMPAIGN_ID $RUN_ID --json" },
   ]),
 );
 
@@ -1463,7 +1463,7 @@ const runPause = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Pause a running campaign run"),
-  Command.withExamples([{ command: "samva campaigns runs pause camp_abc123 crun_def456" }]),
+  Command.withExamples([{ command: "samva campaigns runs pause $CAMPAIGN_ID $RUN_ID" }]),
 );
 
 const runResume = deriveOverride(
@@ -1512,9 +1512,9 @@ const runResume = deriveOverride(
 ).pipe(
   Command.withDescription("Resume a paused campaign run"),
   Command.withExamples([
-    { command: "samva campaigns runs resume camp_abc123 crun_def456" },
+    { command: "samva campaigns runs resume $CAMPAIGN_ID $RUN_ID" },
     {
-      command: "samva campaigns runs resume camp_abc123 crun_def456 --continue-pilot",
+      command: "samva campaigns runs resume $CAMPAIGN_ID $RUN_ID --continue-pilot",
       description: "After reviewing a pilot, send the rest",
     },
   ]),
@@ -1558,8 +1558,8 @@ const runCancel = deriveOverride(
     "Cancel a campaign run (best effort once dispatch has started; terminal when scheduled)",
   ),
   Command.withExamples([
-    { command: "samva campaigns runs cancel camp_abc123 crun_def456 --dry-run" },
-    { command: "samva campaigns runs cancel camp_abc123 crun_def456 --yes" },
+    { command: "samva campaigns runs cancel $CAMPAIGN_ID $RUN_ID --dry-run" },
+    { command: "samva campaigns runs cancel $CAMPAIGN_ID $RUN_ID --yes" },
   ]),
 );
 
@@ -1621,9 +1621,9 @@ const runRecipients = deriveOverride(
     "List recipients for a campaign run; not_added skips contacts outside the opt-out topic audience",
   ),
   Command.withExamples([
-    { command: "samva campaigns runs recipients camp_abc123 crun_def456" },
+    { command: "samva campaigns runs recipients $CAMPAIGN_ID $RUN_ID" },
     {
-      command: "samva campaigns runs recipients camp_abc123 crun_def456 --status failed",
+      command: "samva campaigns runs recipients $CAMPAIGN_ID $RUN_ID --status failed",
       description: "Only failed recipients",
     },
   ]),
@@ -1632,8 +1632,8 @@ const runRecipients = deriveOverride(
 const runsCommand = Command.make("runs").pipe(
   Command.withDescription("Manage campaign runs"),
   Command.withExamples([
-    { command: "samva campaigns runs create camp_abc123", description: "Start a run now" },
-    { command: "samva campaigns runs list camp_abc123", description: "List runs" },
+    { command: "samva campaigns runs create $CAMPAIGN_ID", description: "Start a run now" },
+    { command: "samva campaigns runs list $CAMPAIGN_ID", description: "List runs" },
   ]),
   Command.withSubcommands([
     runCreate,
@@ -1651,10 +1651,10 @@ export const campaignsCommand = Command.make("campaigns").pipe(
   Command.withExamples([
     {
       command:
-        'samva campaigns create --topic-id tpc_1234567890abcdef --name "Spring launch" --subject Hi --html "<h1>Hi</h1>" --include-tags newsletter',
+        'samva campaigns create --topic-id $TOPIC_ID --name "Spring launch" --subject Hi --html "<h1>Hi</h1>" --include-tags newsletter',
       description: "Create a campaign",
     },
-    { command: "samva campaigns runs create camp_abc123", description: "Create a run" },
+    { command: "samva campaigns runs create $CAMPAIGN_ID", description: "Create a run" },
   ]),
   Command.withSubcommands([
     create,

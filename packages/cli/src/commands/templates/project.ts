@@ -255,11 +255,11 @@ export const clone = Command.make("clone", {
   Command.withDescription("Clone a template project with ordinary Git"),
   Command.withExamples([
     {
-      command: "samva templates clone tproj_abc123 --dir account-email",
+      command: "samva templates clone $PROJECT_ID --dir account-email",
       description: "Clone a project and configure its repo-local Samva credential helper",
     },
     {
-      command: "samva templates clone tmpl_abc123",
+      command: "samva templates clone $TEMPLATE_ID",
       description: "Clone the project a template belongs to",
     },
   ]),

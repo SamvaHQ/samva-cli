@@ -40,7 +40,7 @@ const rangeQuery = ({ namespace, after, before, channel }: RangeInput) => ({
 
 const stats = Command.make("stats", statsFlags).pipe(
   Command.withDescription("Read outbound message volume within the caller's scope"),
-  Command.withExamples([{ command: "samva analytics stats --namespace ns_abc123 --json" }]),
+  Command.withExamples([{ command: "samva analytics stats --namespace $NAMESPACE_ID --json" }]),
   withContractRead("analytics.getStats", "Could not read analytics", (input: StatsInput) => ({
     query: { ...rangeQuery(input), groupBy: Option.getOrUndefined(input.groupBy) },
   })),
@@ -49,7 +49,9 @@ const stats = Command.make("stats", statsFlags).pipe(
 const deliveryMetrics = Command.make("delivery-metrics", rangeFlags).pipe(
   Command.withDescription("Read outbound delivery rates within the caller's scope"),
   Command.withExamples([
-    { command: "samva analytics delivery-metrics --namespace ns_abc123 --channel email --json" },
+    {
+      command: "samva analytics delivery-metrics --namespace $NAMESPACE_ID --channel email --json",
+    },
   ]),
   withContractRead(
     "analytics.getDeliveryMetrics",

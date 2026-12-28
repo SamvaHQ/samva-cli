@@ -189,7 +189,7 @@ const create = deriveOverride(
   Command.withExamples([
     {
       command:
-        "samva whatsapp setup-links create --namespace ns_abc123 --metadata customer=acme --redirect-url https://app.example.com/connected",
+        "samva whatsapp setup-links create --namespace $NAMESPACE_ID --metadata customer=acme --redirect-url https://app.example.com/connected",
       description: "Create a link for one of your customers and keep the printed URL",
     },
   ]),
@@ -243,7 +243,7 @@ const list = deriveOverride(
   Command.withDescription("List WhatsApp setup links, newest first"),
   Command.withExamples([
     {
-      command: "samva whatsapp setup-links list --namespace ns_abc123 --status pending",
+      command: "samva whatsapp setup-links list --namespace $NAMESPACE_ID --status pending",
       description: "See the links still waiting for a customer",
     },
   ]),
@@ -261,7 +261,10 @@ const get = deriveOverride(
 ).pipe(
   Command.withDescription("Get one setup link (its URL is not retrievable after creation)"),
   Command.withExamples([
-    { command: "samva whatsapp setup-links get wasl_abc123", description: "Read a link's status" },
+    {
+      command: "samva whatsapp setup-links get $SHORT_LINK_ID",
+      description: "Read a link's status",
+    },
   ]),
 );
 
@@ -292,7 +295,7 @@ const revoke = deriveOverride(
   ),
   Command.withExamples([
     {
-      command: "samva whatsapp setup-links revoke wasl_abc123 --yes",
+      command: "samva whatsapp setup-links revoke $SHORT_LINK_ID --yes",
       description: "Stop a pending link",
     },
   ]),

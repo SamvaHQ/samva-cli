@@ -216,7 +216,7 @@ const check = deriveOverride(
   Command.withDescription("Check a sender's verification status"),
   Command.withExamples([
     {
-      command: "samva email senders check sender_abc123",
+      command: "samva email senders check $SENDER_ID",
       description: "Poll sender verification",
     },
   ]),
@@ -375,9 +375,9 @@ const setDefault = deriveOverride(
 ).pipe(
   Command.withDescription("Make a verified sender the default From address for its scope"),
   Command.withExamples([
-    { command: "samva email senders set-default sender_abc123 --dry-run" },
-    { command: "samva email senders set-default sender_abc123" },
-    { command: "samva email senders set-default sender_abc123 --namespace ns_1234567890123456" },
+    { command: "samva email senders set-default $SENDER_ID --dry-run" },
+    { command: "samva email senders set-default $SENDER_ID" },
+    { command: "samva email senders set-default $SENDER_ID --namespace ns_1234567890123456" },
   ]),
 );
 
@@ -410,8 +410,8 @@ const remove = deriveOverride(
 ).pipe(
   Command.withDescription("Permanently remove a sender"),
   Command.withExamples([
-    { command: "samva email senders remove sender_abc123 --dry-run" },
-    { command: "samva email senders remove sender_abc123 --yes" },
+    { command: "samva email senders remove $SENDER_ID --dry-run" },
+    { command: "samva email senders remove $SENDER_ID --yes" },
   ]),
 );
 

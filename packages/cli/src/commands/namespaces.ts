@@ -363,7 +363,7 @@ const assign = deriveOverride(
     "Move a domain, sender, contact, template, or phone number into a namespace. Pass exactly one resource flag",
   ),
   Command.withExamples([
-    { command: "samva namespaces assign ns_7q2xk9mvt4znw8rh --domain dom_xyz789" },
+    { command: "samva namespaces assign ns_7q2xk9mvt4znw8rh --domain $OTHER_DOMAIN_ID" },
     {
       command:
         "samva namespaces assign ns_7q2xk9mvt4znw8rh --contact contact_7q2xk9mvt4znw8rh --dry-run",
@@ -412,7 +412,7 @@ const unassign = deriveOverride(
     "Return a domain, sender, contact, template, or phone number to organization level. Pass exactly one resource flag",
   ),
   Command.withExamples([
-    { command: "samva namespaces unassign ns_7q2xk9mvt4znw8rh --domain dom_xyz789" },
+    { command: "samva namespaces unassign ns_7q2xk9mvt4znw8rh --domain $OTHER_DOMAIN_ID" },
   ]),
 );
 

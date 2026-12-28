@@ -35,6 +35,21 @@ afterAll(async () => {
 });
 
 describe("help text", () => {
+  it("keeps the resource IDs and future times in help examples reusable", () => {
+    const examples = nodes.flatMap(({ command, path }) =>
+      (command.buildHelpDoc(path).examples ?? []).map((example) => example.command),
+    );
+    expect(
+      examples.filter((line) =>
+        /\b[a-z]+_(?:abc123|def456|xyz789)\b|--contact-ids c_\d+/.test(line),
+      ),
+    ).toEqual([]);
+    expect(examples.filter((line) => /--at \d{4}-/.test(line))).toEqual([]);
+    for (const action of ["render", "snapshot"]) {
+      expect(examples).toContain(`samva templates ${action} welcome --fixture team`);
+    }
+  });
+
   it("describes every subcommand a parent lists", () => {
     const blank = nodes.flatMap(({ path, command }) =>
       (command.buildHelpDoc(path).subcommands ?? []).flatMap(({ commands }) =>

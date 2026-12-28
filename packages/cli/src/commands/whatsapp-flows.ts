@@ -261,7 +261,7 @@ const get = deriveOverride(
 ).pipe(
   Command.withDescription("Get one flow with its current version"),
   Command.withExamples([
-    { command: "samva whatsapp flows get waflow_abc123", description: "Read a flow" },
+    { command: "samva whatsapp flows get $FLOW_ID", description: "Read a flow" },
   ]),
 );
 
@@ -313,7 +313,7 @@ const create = deriveOverride(
   Command.withExamples([
     {
       command:
-        "samva whatsapp flows create --project tproj_abc123 --handle appointment --category APPOINTMENT_BOOKING",
+        "samva whatsapp flows create --project $PROJECT_ID --handle appointment --category APPOINTMENT_BOOKING",
       description: "Create the flow, then commit flows/appointment.json and publish it",
     },
   ]),
@@ -402,11 +402,11 @@ const publish = Command.make("publish", {
   ),
   Command.withExamples([
     {
-      command: "samva whatsapp flows publish waflow_abc123 --file ./survey.json",
+      command: "samva whatsapp flows publish $FLOW_ID --file ./survey.json",
       description: "Save the Flow JSON and record its version",
     },
     {
-      command: "samva whatsapp flows publish waflow_abc123",
+      command: "samva whatsapp flows publish $FLOW_ID",
       description: "Record the flow file at the current commit",
     },
   ]),
@@ -470,11 +470,11 @@ const register = deriveOverride(
   ),
   Command.withExamples([
     {
-      command: "samva whatsapp flows register waflow_abc123",
+      command: "samva whatsapp flows register $FLOW_ID",
       description: "Register on the default number's account",
     },
     {
-      command: "samva whatsapp flows register waflow_abc123 --number wanum_k9mvt4znw8rh7q2x",
+      command: "samva whatsapp flows register $FLOW_ID --number wanum_k9mvt4znw8rh7q2x",
       description: "Register on the account of a specific connected number",
     },
   ]),
@@ -507,7 +507,7 @@ const registrations = deriveOverride(
   ),
   Command.withExamples([
     {
-      command: "samva whatsapp flows registrations waflow_abc123 --json",
+      command: "samva whatsapp flows registrations $FLOW_ID --json",
       description: "Read each registration's status and WhatsApp's validation findings",
     },
   ]),
@@ -561,7 +561,7 @@ const endpointSet = deriveOverride(
   ),
   Command.withExamples([
     {
-      command: "samva whatsapp flows endpoint set waflow_abc123 --url https://example.com/flows",
+      command: "samva whatsapp flows endpoint set $FLOW_ID --url https://example.com/flows",
       description: "Point the flow at your endpoint and capture the signing secret",
     },
   ]),
@@ -590,7 +590,7 @@ const endpointRotateSecret = deriveOverride(
   ),
   Command.withExamples([
     {
-      command: "samva whatsapp flows endpoint rotate-secret waflow_abc123",
+      command: "samva whatsapp flows endpoint rotate-secret $FLOW_ID",
       description: "Rotate the secret, then deploy it to your endpoint within a day",
     },
   ]),

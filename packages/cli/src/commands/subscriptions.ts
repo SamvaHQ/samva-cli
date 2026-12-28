@@ -56,7 +56,7 @@ const subscribe = deriveOverride(
   Command.withExamples([
     {
       command:
-        "samva subscriptions subscribe --email ada@example.com --topic-id tpc_1234567890abcdef --from newsletter@example.com --json",
+        "samva subscriptions subscribe --email ada@example.com --topic-id $TOPIC_ID --from newsletter@example.com --json",
     },
   ]),
 );

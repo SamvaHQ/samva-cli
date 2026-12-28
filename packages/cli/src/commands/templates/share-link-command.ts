@@ -56,8 +56,8 @@ const create = deriveOverride(
     "Export the latest Save as a share link and create its link; the slug defaults to the slugified project name",
   ),
   Command.withExamples([
-    { command: "samva templates share-link create tproj_abc123 --slug for-context-dev --json" },
-    { command: "samva templates share-link create tproj_abc123 --dry-run" },
+    { command: "samva templates share-link create $PROJECT_ID --slug for-context-dev --json" },
+    { command: "samva templates share-link create $PROJECT_ID --dry-run" },
   ]),
 );
 
@@ -91,7 +91,7 @@ const update = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Replace the share link snapshot from the latest Save at the same link"),
-  Command.withExamples([{ command: "samva templates share-link update tproj_abc123 --json" }]),
+  Command.withExamples([{ command: "samva templates share-link update $PROJECT_ID --json" }]),
 );
 
 const get = deriveOverride(
@@ -107,7 +107,7 @@ const get = deriveOverride(
   Command.withDescription(
     "Read the share link, view and open counts, and update time; --json data is null when the project has none",
   ),
-  Command.withExamples([{ command: "samva templates share-link get tproj_abc123 --json" }]),
+  Command.withExamples([{ command: "samva templates share-link get $PROJECT_ID --json" }]),
 );
 
 const rename = deriveOverride(
@@ -144,7 +144,7 @@ const rename = deriveOverride(
 ).pipe(
   Command.withDescription("Rename the share link; the previous link stops working"),
   Command.withExamples([
-    { command: "samva templates share-link rename tproj_abc123 --slug for-context-dev --dry-run" },
+    { command: "samva templates share-link rename $PROJECT_ID --slug for-context-dev --dry-run" },
   ]),
 );
 
@@ -189,15 +189,15 @@ const deleteCommand = deriveOverride(
 ).pipe(
   Command.withDescription("Disable the share link while keeping copies people already opened"),
   Command.withExamples([
-    { command: "samva templates share-link delete tproj_abc123 --dry-run" },
-    { command: "samva templates share-link delete tproj_abc123 --yes --json" },
+    { command: "samva templates share-link delete $PROJECT_ID --dry-run" },
+    { command: "samva templates share-link delete $PROJECT_ID --yes --json" },
   ]),
 );
 
 export const shareLinkCommand = Command.make("share-link").pipe(
   Command.withDescription("Share a saved template project through a share link"),
   Command.withExamples([
-    { command: "samva templates share-link create tproj_abc123 --slug for-context-dev" },
+    { command: "samva templates share-link create $PROJECT_ID --slug for-context-dev" },
   ]),
   Command.withSubcommands([create, update, get, rename, deleteCommand]),
 );

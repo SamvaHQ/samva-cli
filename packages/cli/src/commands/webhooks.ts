@@ -131,7 +131,7 @@ const get = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Get a customer webhook"),
-  Command.withExamples([{ command: "samva webhooks get wep_abc123 --json" }]),
+  Command.withExamples([{ command: "samva webhooks get $ENDPOINT_ID --json" }]),
 );
 const secret = deriveOverride(
   "secret",
@@ -155,9 +155,9 @@ const secret = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Read the current webhook signing secret (requires webhooks:update). --json returns {secret, createdAt, previousExpiresAt}; previousExpiresAt is when the previous secret stops verifying, or null",
+    "Read the current webhook signing secret (requires webhooks:update). --json returns data containing {secret, createdAt, previousExpiresAt}; previousExpiresAt is when the previous secret stops verifying, or null",
   ),
-  Command.withExamples([{ command: "samva webhooks secret wep_abc123 --json" }]),
+  Command.withExamples([{ command: "samva webhooks secret $ENDPOINT_ID --json" }]),
 );
 const logs = deriveOverride(
   "logs",
@@ -234,7 +234,7 @@ const logs = deriveOverride(
   },
 ).pipe(
   Command.withDescription("List webhook delivery logs, newest first"),
-  Command.withExamples([{ command: "samva webhooks logs wep_abc123 --limit 25 --json" }]),
+  Command.withExamples([{ command: "samva webhooks logs $ENDPOINT_ID --limit 25 --json" }]),
 );
 const statsAfterFlag = Flag.String("after").pipe(
   Flag.withDescription("Start of the daily series, an ISO 8601 instant (default: 30 days back)"),
@@ -279,7 +279,7 @@ const stats = deriveOverride(
 ).pipe(
   Command.withDescription("Get webhook delivery statistics"),
   Command.withExamples([
-    { command: "samva webhooks stats wep_abc123 --after 2026-07-01T00:00:00Z --json" },
+    { command: "samva webhooks stats $ENDPOINT_ID --after 2026-07-01T00:00:00Z --json" },
   ]),
 );
 const test = deriveOverride(
@@ -344,9 +344,9 @@ const test = deriveOverride(
 ).pipe(
   Command.withDescription("Queue a signed webhook.test delivery to a webhook endpoint"),
   Command.withExamples([
-    { command: "samva webhooks test wep_abc123 --dry-run" },
-    { command: `samva webhooks test wep_abc123 --data '{"event":"webhook.test"}' --json` },
-    { command: "samva webhooks test wep_abc123 --data @payload.json --json" },
+    { command: "samva webhooks test $ENDPOINT_ID --dry-run" },
+    { command: `samva webhooks test $ENDPOINT_ID --data '{"event":"webhook.test"}' --json` },
+    { command: "samva webhooks test $ENDPOINT_ID --data @payload.json --json" },
   ]),
 );
 const retry = deriveOverride(
@@ -386,7 +386,7 @@ const retry = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Retry a failed webhook delivery"),
-  Command.withExamples([{ command: "samva webhooks retry wep_abc123 whdel_abc123 --dry-run" }]),
+  Command.withExamples([{ command: "samva webhooks retry $ENDPOINT_ID $DELIVERY_ID --dry-run" }]),
 );
 const rotate = deriveOverride(
   "rotate-secret",
@@ -423,11 +423,11 @@ const rotate = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Rotate a webhook signing secret; the previous secret keeps verifying for 24 hours. --json returns {secret, warning}; read the secret again with webhooks secret <id>",
+    "Rotate a webhook signing secret; the previous secret keeps verifying for 24 hours. --json returns data containing {secret, warning}; read the secret again with webhooks secret <id>",
   ),
   Command.withExamples([
-    { command: "samva webhooks rotate-secret wep_abc123 --dry-run" },
-    { command: "samva webhooks rotate-secret wep_abc123 --yes --json" },
+    { command: "samva webhooks rotate-secret $ENDPOINT_ID --dry-run" },
+    { command: "samva webhooks rotate-secret $ENDPOINT_ID --yes --json" },
   ]),
 );
 
@@ -469,7 +469,7 @@ const create = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Create a customer webhook from JSON. --json returns {endpoint, secret, warning}; read the secret again with webhooks secret <id>",
+    "Create a customer webhook from JSON. --json returns data containing {endpoint, secret, warning}; read the secret again with webhooks secret <id>",
   ),
   Command.withExamples([
     {
@@ -513,7 +513,7 @@ const update = deriveOverride(
   Command.withDescription("Update a customer webhook from JSON"),
   Command.withExamples([
     {
-      command: `samva webhooks update wep_abc123 --data '{"url":"https://example.com/new"}' --dry-run`,
+      command: `samva webhooks update $ENDPOINT_ID --data '{"url":"https://example.com/new"}' --dry-run`,
     },
   ]),
 );
@@ -544,8 +544,8 @@ const remove = deriveOverride(
 ).pipe(
   Command.withDescription("Permanently delete a customer webhook"),
   Command.withExamples([
-    { command: "samva webhooks remove wep_abc123 --dry-run" },
-    { command: "samva webhooks remove wep_abc123 --yes" },
+    { command: "samva webhooks remove $ENDPOINT_ID --dry-run" },
+    { command: "samva webhooks remove $ENDPOINT_ID --yes" },
   ]),
 );
 export const webhooksCommand = Command.make("webhooks").pipe(

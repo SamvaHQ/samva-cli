@@ -32,7 +32,7 @@ const helpCommand = Command.make("help", {
 /** Root `samva` command. Subcommands are thin wrappers over the `samva` SDK. */
 export const cli = Command.make("samva").pipe(
   Command.withDescription(
-    `Samva — email and platform operations from your terminal. ${AGENT_AUTH_HINT}`,
+    `Samva — email and platform operations from your terminal. Set example variables such as $DOMAIN_ID from a list or create result in your organization. Set $SCHEDULED_FOR to a future ISO 8601 instant with Z or a numeric offset. ${AGENT_AUTH_HINT}`,
   ),
   Command.withExamples([
     {

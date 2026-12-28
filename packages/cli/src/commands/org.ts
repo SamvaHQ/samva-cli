@@ -197,7 +197,7 @@ const current = deriveOverride(
     {
       command: "samva org current --json",
       description:
-        'JSON: { "activeOrgSlug": "...", "orgSource": "...", "organization": {...}, "credential": {...} }',
+        'JSON data: { "activeOrgSlug": "...", "orgSource": "...", "organization": {...}, "credential": {...} }',
     },
   ]),
 );

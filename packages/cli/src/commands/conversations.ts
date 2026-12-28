@@ -80,7 +80,7 @@ const list = deriveOverride(
   },
 ).pipe(
   Command.withDescription("List reachable conversations, most recently active first"),
-  Command.withExamples([{ command: "samva conversations list --namespace ns_abc123 --json" }]),
+  Command.withExamples([{ command: "samva conversations list --namespace $NAMESPACE_ID --json" }]),
 );
 
 const getFlags = {
@@ -95,7 +95,7 @@ const get = deriveOverride("get", getFlags, {
   render: (data) => printFields(objectRows(data)),
 }).pipe(
   Command.withDescription("Read a conversation and its contacts within the caller's scope"),
-  Command.withExamples([{ command: "samva conversations get conv_abc123 --json" }]),
+  Command.withExamples([{ command: "samva conversations get $CONVERSATION_ID --json" }]),
 );
 
 const create = deriveOverride(
@@ -129,7 +129,7 @@ const create = deriveOverride(
   Command.withExamples([
     {
       command:
-        'samva conversations create --channel email --title "Billing question" --namespace ns_abc123 --dry-run',
+        'samva conversations create --channel email --title "Billing question" --namespace $NAMESPACE_ID --dry-run',
     },
   ]),
 );

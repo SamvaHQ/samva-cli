@@ -807,7 +807,7 @@ const getFlags = { id: templateIdArgument, json: jsonFlag };
 
 const getRemote = Command.make("get", getFlags).pipe(
   Command.withDescription("Get a remote template"),
-  Command.withExamples([{ command: "samva templates get tmpl_abc123 --json" }]),
+  Command.withExamples([{ command: "samva templates get $TEMPLATE_ID --json" }]),
   withContractRead(
     "templates.getById",
     "Could not get template",
@@ -968,7 +968,7 @@ const updateRemote = deriveOverride(
   Command.withDescription("Update a remote template from JSON"),
   Command.withExamples([
     {
-      command: `samva templates update tmpl_abc123 --data '{"name":"Welcome back"}' --dry-run`,
+      command: `samva templates update $TEMPLATE_ID --data '{"name":"Welcome back"}' --dry-run`,
     },
   ]),
 );
@@ -983,8 +983,8 @@ const deleteRemote = Command.make("delete", {
     "Permanently delete a remote template and its publications; retain sent-message history and the project file",
   ),
   Command.withExamples([
-    { command: "samva templates delete tmpl_abc123 --dry-run" },
-    { command: "samva templates delete tmpl_abc123 --yes" },
+    { command: "samva templates delete $TEMPLATE_ID --dry-run" },
+    { command: "samva templates delete $TEMPLATE_ID --yes" },
   ]),
   Command.withHandler(({ id, dryRun, yes, json }) =>
     Effect.gen(function* () {
@@ -1034,8 +1034,8 @@ const deleteProject = Command.make("delete", {
     "Permanently delete a project, every template in it, its repository and workspace",
   ),
   Command.withExamples([
-    { command: "samva templates projects delete tproj_abc123 --dry-run" },
-    { command: "samva templates projects delete tproj_abc123 --yes" },
+    { command: "samva templates projects delete $PROJECT_ID --dry-run" },
+    { command: "samva templates projects delete $PROJECT_ID --yes" },
   ]),
   Command.withHandler(({ id, dryRun, yes, json }) =>
     Effect.gen(function* () {
@@ -1175,7 +1175,7 @@ export const templatesCommand = Command.make("templates").pipe(
       description: "Create and clone the canonical template project",
     },
     {
-      command: "samva templates clone tmpl_abc123 --dir welcome-email",
+      command: "samva templates clone $TEMPLATE_ID --dir welcome-email",
       description: "Clone an existing project with its repository credential helper",
     },
     {

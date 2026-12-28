@@ -162,7 +162,9 @@ const templateDataFlag = Flag.String("template-data").pipe(
   Flag.optional,
 );
 const atFlag = Flag.String("at").pipe(
-  Flag.withDescription("Absolute send instant as an ISO 8601 datetime, e.g. 2026-08-01T09:00:00Z"),
+  Flag.withDescription(
+    "Absolute send instant as an ISO 8601 datetime with Z or a numeric offset in the future",
+  ),
 );
 const timezoneFlag = Flag.String("timezone").pipe(
   Flag.withDescription("IANA timezone for the schedule, e.g. America/New_York"),
@@ -278,7 +280,7 @@ const create = deriveOverride("create", createFlags, {
       if (!isAbsoluteInstant(input.at)) {
         return yield* new SamvaCliError({
           message:
-            "--at must be an absolute ISO 8601 instant with Z or an offset, e.g. 2026-08-01T09:00:00Z.",
+            "--at must be an absolute ISO 8601 instant with Z or an offset, using a future time.",
         });
       }
 
@@ -356,22 +358,22 @@ const create = deriveOverride("create", createFlags, {
   Command.withExamples([
     {
       command:
-        'samva scheduled-messages create --to you@example.com --subject Hi --html "<p>Hello</p>" --text Hello --at 2026-08-01T09:00:00Z',
+        'samva scheduled-messages create --to you@example.com --subject Hi --html "<p>Hello</p>" --text Hello --at $SCHEDULED_FOR',
       description: "Schedule an inline HTML email with a text fallback",
     },
     {
       command:
-        'samva scheduled-messages create --to you@example.com --from hello@acme.test --subject Hi --html "<p>Hello</p>" --at 2026-08-01T09:00:00Z',
+        'samva scheduled-messages create --to you@example.com --from hello@acme.test --subject Hi --html "<p>Hello</p>" --at $SCHEDULED_FOR',
       description: "Send from any address on a verified domain, or from a verified sender",
     },
     {
       command:
-        'samva scheduled-messages create --to you@example.com --template-slug welcome-email --template-data \'{"name":"Ada"}\' --at 2026-08-01T09:00:00Z --timezone America/New_York',
+        'samva scheduled-messages create --to you@example.com --template-slug welcome-email --template-data \'{"name":"Ada"}\' --at $SCHEDULED_FOR --timezone America/New_York',
       description: "Schedule a published template; timezone is descriptive metadata",
     },
     {
       command:
-        'samva scheduled-messages create --to you@example.com --subject Hi --html "<p>Hello</p>" --at 2026-08-01T09:00:00Z --dry-run',
+        'samva scheduled-messages create --to you@example.com --subject Hi --html "<p>Hello</p>" --at $SCHEDULED_FOR --dry-run',
       description: "Validate and print the payload without scheduling",
     },
   ]),
@@ -459,7 +461,7 @@ const get = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Show a scheduled message by id"),
-  Command.withExamples([{ command: "samva scheduled-messages get sched_abc123" }]),
+  Command.withExamples([{ command: "samva scheduled-messages get $SCHEDULED_MESSAGE_ID" }]),
 );
 
 const cancel = deriveOverride(
@@ -495,8 +497,8 @@ const cancel = deriveOverride(
 ).pipe(
   Command.withDescription("Cancel a pending scheduled message"),
   Command.withExamples([
-    { command: "samva scheduled-messages cancel sched_abc123 --dry-run" },
-    { command: "samva scheduled-messages cancel sched_abc123 --yes" },
+    { command: "samva scheduled-messages cancel $SCHEDULED_MESSAGE_ID --dry-run" },
+    { command: "samva scheduled-messages cancel $SCHEDULED_MESSAGE_ID --yes" },
   ]),
 );
 
@@ -530,7 +532,7 @@ const resume = deriveOverride(
         if (atValue !== undefined && !isAbsoluteInstant(atValue)) {
           return yield* new SamvaCliError({
             message:
-              "--at must be an absolute ISO 8601 instant with Z or an offset, e.g. 2026-10-01T09:00:00Z.",
+              "--at must be an absolute ISO 8601 instant with Z or an offset, using a future time.",
           });
         }
         return atValue === undefined
@@ -565,10 +567,10 @@ const resume = deriveOverride(
 ).pipe(
   Command.withDescription("Resume a scheduled message paused by email review"),
   Command.withExamples([
-    { command: "samva scheduled-messages resume sched_abc123 --send-now --dry-run" },
-    { command: "samva scheduled-messages resume sched_abc123 --send-now" },
+    { command: "samva scheduled-messages resume $SCHEDULED_MESSAGE_ID --send-now --dry-run" },
+    { command: "samva scheduled-messages resume $SCHEDULED_MESSAGE_ID --send-now" },
     {
-      command: "samva scheduled-messages resume sched_abc123 --at 2026-10-01T09:00:00Z --json",
+      command: "samva scheduled-messages resume $SCHEDULED_MESSAGE_ID --at $SCHEDULED_FOR --json",
     },
   ]),
 );
@@ -578,7 +580,7 @@ export const scheduledMessagesCommand = Command.make("scheduled-messages").pipe(
   Command.withExamples([
     {
       command:
-        'samva scheduled-messages create --to you@example.com --subject Hi --html "<p>Hello</p>" --at 2026-08-01T09:00:00Z',
+        'samva scheduled-messages create --to you@example.com --subject Hi --html "<p>Hello</p>" --at $SCHEDULED_FOR',
       description: "Schedule an email",
     },
     { command: "samva scheduled-messages list", description: "List scheduled messages" },

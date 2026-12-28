@@ -82,8 +82,8 @@ export const snapshotCommand = Command.make("snapshot", {
   ),
   Command.withExamples([
     {
-      command: "samva templates snapshot welcome --fixture no-tracking",
-      description: "Write four PNGs to .samva/snapshots",
+      command: "samva templates snapshot welcome --fixture team",
+      description: "Open a browser to capture four PNGs in .samva/snapshots",
     },
     {
       command:

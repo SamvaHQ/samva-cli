@@ -165,6 +165,32 @@ describe("samva whatsapp broadcasts against API-shaped responses", () => {
     );
   });
 
+  it.each([true, false])(
+    "preserves the created ID after an unreadable run response (JSON %s)",
+    async (json) => {
+      runReply = {};
+      const result = await cli([
+        ...create,
+        "--run",
+        "--idempotency-key",
+        "restock-1",
+        ...(json ? ["--json"] : []),
+      ]);
+      expect(result.code).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(`samva campaigns runs list ${campaignId}`);
+      if (json)
+        expect(JSON.parse(result.stderr)).toMatchObject({
+          type: "error",
+          details: { campaignId },
+        });
+      expect(requests.map(({ path }) => path)).toEqual([
+        "/v1/campaigns",
+        `/v1/campaigns/${campaignId}/runs`,
+      ]);
+    },
+  );
+
   it("creates and schedules a run at --at", async () => {
     const result = await cli([...create, "--run", "--at", "2026-12-20T09:00:00Z", "--json"]);
     expect(result.code, result.stderr).toBe(0);

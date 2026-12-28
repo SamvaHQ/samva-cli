@@ -231,7 +231,7 @@ const checkInstant = (at: string | undefined) =>
     ? Effect.void
     : Effect.fail(
         usage(
-          "--at must be an absolute ISO 8601 instant with Z or an offset, e.g. 2026-08-01T09:00:00Z.",
+          "--at must be an absolute ISO 8601 instant with Z or an offset, using a future time.",
         ),
       );
 
@@ -242,7 +242,9 @@ const atFlag = Flag.String("at").pipe(
   Flag.optional,
 );
 const idempotencyKeyFlag = Flag.String("idempotency-key").pipe(
-  Flag.withDescription("Organization-scoped key so retries return the original run"),
+  Flag.withDescription(
+    "Organization-scoped key for scheduling only. Repeating create makes another broadcast",
+  ),
   Flag.optional,
 );
 
@@ -288,13 +290,13 @@ const create = Command.make("create", {
   Command.withExamples([
     {
       command:
-        "samva whatsapp broadcasts create --topic-id tpc_1234567890abcdef --name Restock --template restock --bind name=contact.firstName --bind plan=customField.plan --data offer=SAVE10 --include-tags customers",
+        "samva whatsapp broadcasts create --topic-id $TOPIC_ID --name Restock --template restock --bind name=contact.firstName --bind plan=customField.plan --data offer=SAVE10 --include-tags customers",
       description: "Fill parameters from each contact, plus one literal value",
     },
     {
       command:
-        "samva whatsapp broadcasts create --topic-id tpc_1234567890abcdef --name Restock --template restock --groups cgrp_123 --run --at 2026-08-01T09:00:00Z",
-      description: "Create the broadcast and schedule its run",
+        "samva whatsapp broadcasts create --topic-id $TOPIC_ID --name Restock --template restock --groups $GROUP_ID",
+      description: "Create a draft and save its ID before scheduling",
     },
   ]),
   Command.withHandler((input) =>
@@ -338,7 +340,16 @@ const create = Command.make("create", {
         Effect.flatMap(decode(WireCampaign, "campaign")),
       );
       const run = input.run
-        ? yield* scheduleRun(campaign.id, at, Option.getOrUndefined(input.idempotencyKey))
+        ? yield* scheduleRun(campaign.id, at, Option.getOrUndefined(input.idempotencyKey)).pipe(
+            Effect.mapError((error) => {
+              const recoveryCommand = `samva campaigns runs list ${campaign.id}`;
+              return new SamvaCliError({
+                message: `${error.message} Broadcast ${campaign.id} was created. Check ${recoveryCommand} before retrying scheduling. Do not repeat create.`,
+                api: error.api,
+                details: { ...error.details, campaignId: campaign.id, recoveryCommand },
+              });
+            }),
+          )
         : undefined;
       if (input.json) return yield* printJson(run === undefined ? campaign : { campaign, run });
       yield* Effect.logInfo("Broadcast created.\n");
@@ -398,9 +409,9 @@ const run = deriveOverride(
     "Schedule a run of a WhatsApp broadcast. WhatsApp sets the messaging limit per business portfolio, and every number in the portfolio shares it. A run sends only what the limit has room for and resumes itself with the rest, sooner if WhatsApp raises the limit; a large audience prints a warning. Read progress, including why recipients were skipped or are waiting, with `samva campaigns runs get`.",
   ),
   Command.withExamples([
-    { command: "samva whatsapp broadcasts run camp_abc123", description: "Send now" },
+    { command: "samva whatsapp broadcasts run $CAMPAIGN_ID", description: "Send now" },
     {
-      command: "samva whatsapp broadcasts run camp_abc123 --at 2026-08-01T09:00:00Z",
+      command: "samva whatsapp broadcasts run $CAMPAIGN_ID --at $SCHEDULED_FOR",
       description: "Send at a future time",
     },
   ]),
@@ -510,7 +521,7 @@ export const templatesStats = deriveOverride(
   Command.withExamples([
     { command: "samva whatsapp templates stats", description: "Every template, all time" },
     {
-      command: "samva whatsapp templates stats --campaign-id camp_abc123 --start-date 2026-08-01",
+      command: "samva whatsapp templates stats --campaign-id $CAMPAIGN_ID --start-date 2026-08-01",
       description: "How one broadcast performed",
     },
   ]),

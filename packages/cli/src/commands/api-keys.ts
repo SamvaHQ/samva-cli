@@ -314,7 +314,7 @@ const get = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Get an API key's metadata and access (never its secret)"),
-  Command.withExamples([{ command: "samva api-keys get key_abc123 --json" }]),
+  Command.withExamples([{ command: "samva api-keys get $KEY_ID --json" }]),
 );
 
 const create = deriveOverride(
@@ -418,7 +418,7 @@ const create = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Create an API key. The secret is shown once; the API refuses access you do not hold. Give it --full-access or restricted access (--grant, --mailbox-permission, --namespace), not both and not neither, and --mailbox only with --mailbox-permission, or it exits 2. --json returns {apiKey, key, displayOnce, warning}",
+    "Create an API key. The secret is shown once; the API refuses access you do not hold. Give it --full-access or restricted access (--grant, --mailbox-permission, --namespace), not both and not neither, and --mailbox only with --mailbox-permission, or it exits 2. --json returns data containing {apiKey, key, displayOnce, warning}",
   ),
   Command.withExamples([
     { command: "samva api-keys create --name ci --grant email=write --dry-run" },
@@ -489,7 +489,7 @@ const update = deriveOverride(
   Command.withDescription(
     "Rename an API key or change its description. Its access is fixed at creation; create a new key to change it.",
   ),
-  Command.withExamples([{ command: "samva api-keys update key_abc123 --name ci-prod --dry-run" }]),
+  Command.withExamples([{ command: "samva api-keys update $KEY_ID --name ci-prod --dry-run" }]),
 );
 
 const revoke = deriveOverride(
@@ -520,8 +520,8 @@ const revoke = deriveOverride(
     "Revoke an API key so it can no longer authenticate. Revocation is final; its record stays listable.",
   ),
   Command.withExamples([
-    { command: "samva api-keys revoke key_abc123 --dry-run" },
-    { command: "samva api-keys revoke key_abc123 --yes" },
+    { command: "samva api-keys revoke $KEY_ID --dry-run" },
+    { command: "samva api-keys revoke $KEY_ID --yes" },
   ]),
 );
 
@@ -559,11 +559,11 @@ const rotate = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Replace an API key with a new secret, same owner, name, and access. The old key stops working at once. --json returns {apiKey, key, displayOnce, warning}",
+    "Replace an API key with a new secret, same owner, name, and access. The old key stops working at once. --json returns data containing {apiKey, key, displayOnce, warning}",
   ),
   Command.withExamples([
-    { command: "samva api-keys rotate key_abc123 --dry-run" },
-    { command: "samva api-keys rotate key_abc123 --yes --json | jq -r .data.key" },
+    { command: "samva api-keys rotate $KEY_ID --dry-run" },
+    { command: "samva api-keys rotate $KEY_ID --yes --json | jq -r .data.key" },
   ]),
 );
 

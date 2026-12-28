@@ -105,7 +105,7 @@ const numbersList = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Show connected WhatsApp numbers, verification, quality, and messaging limits. --json returns {items, nextCursor} with the API field names; an organization with no numbers succeeds with no items",
+    "Show connected WhatsApp numbers, verification, quality, and messaging limits. --json returns data containing {items, nextCursor} with the API field names; an organization with no numbers succeeds with no items",
   ),
   Command.withExamples([{ command: "samva whatsapp numbers list --limit 10" }]),
 );
@@ -381,13 +381,13 @@ const send = Command.make("send", {
     },
     {
       command:
-        'samva whatsapp send --to +14155550123 --flow waflow_abc123 --cta "Book now" --body "Pick a time for your visit."',
+        'samva whatsapp send --to +14155550123 --flow $FLOW_ID --cta "Book now" --body "Pick a time for your visit."',
       description:
         "Open a registered flow; the customer's answers arrive as a message.received webhook",
     },
     {
       command:
-        'samva whatsapp send --to +14155550123 --flow waflow_abc123 --flow-action data_exchange --cta "Check in" --body "Confirm your booking."',
+        'samva whatsapp send --to +14155550123 --flow $FLOW_ID --flow-action data_exchange --cta "Check in" --body "Confirm your booking."',
       description: "Open a flow whose endpoint answers the first screen",
     },
     {
@@ -637,7 +637,7 @@ const messageStatus = deriveOverride(
   },
 ).pipe(
   Command.withDescription(
-    "Check the lifecycle status of a WhatsApp message and why it is waiting. --json returns {id, channel, status, waitReason, reviewExpectedAt, createdAt, updatedAt}; a message on another channel exits 1",
+    "Check the lifecycle status of a WhatsApp message and why it is waiting. --json returns data containing {id, channel, status, waitReason, reviewExpectedAt, createdAt, updatedAt}; a message on another channel exits 1",
   ),
 );
 

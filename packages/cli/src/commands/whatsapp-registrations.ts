@@ -207,16 +207,16 @@ const submit = deriveOverride(
   ),
   Command.withExamples([
     {
-      command: "samva whatsapp templates submit tmpl_abc123",
+      command: "samva whatsapp templates submit $TEMPLATE_ID",
       description: "Register on the default number's account",
     },
     {
-      command: "samva whatsapp templates submit tmpl_abc123 --number wanum_abc123",
+      command: "samva whatsapp templates submit $TEMPLATE_ID --number $NUMBER_ID",
       description: "Register on the account of a specific number",
     },
     {
       command:
-        "samva whatsapp templates submit tmpl_abc123 --publication tpub_abc123 --number wanum_abc123 --account-id waacct_abc123 --workspace-revision 12 --json",
+        "samva whatsapp templates submit $TEMPLATE_ID --publication $PUBLICATION_ID --number $NUMBER_ID --account-id $ACCOUNT_ID --workspace-revision 12 --json",
       description: "Submit the exact content and account reviewed earlier",
     },
   ]),
@@ -247,7 +247,7 @@ const list = deriveOverride(
   Command.withDescription("List a template's WhatsApp registrations, newest first"),
   Command.withExamples([
     {
-      command: "samva whatsapp templates registrations tmpl_abc123 --json",
+      command: "samva whatsapp templates registrations $TEMPLATE_ID --json",
       description: "Read each registration's review status and WhatsApp's reason",
     },
   ]),
@@ -270,7 +270,7 @@ const get = deriveOverride(
   Command.withDescription("Get one registration: its status, WhatsApp's category, and any reason"),
   Command.withExamples([
     {
-      command: "samva whatsapp templates registration tmpl_abc123 treg_abc123",
+      command: "samva whatsapp templates registration $TEMPLATE_ID $REGISTRATION_ID",
       description: "Check whether WhatsApp approved the template",
     },
   ]),

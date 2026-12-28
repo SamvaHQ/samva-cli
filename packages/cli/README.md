@@ -24,6 +24,9 @@ beside its source.
 
 ## First run
 
+Examples use shell variables such as `$DOMAIN_ID`. Get each ID from the matching list or
+create result in your organization. Sample IDs illustrate the format only.
+
 Sign in, create a mailbox on a hosted address, send from it, and watch for the reply:
 
 ```sh
@@ -48,8 +51,7 @@ Read a conversation with `samva mailboxes read '<Samva Mail thread link>'` or
 `samva mailboxes read mbx_... thread_...`. To read one message, pass its `msg_...` ID in place of the
 thread ID. `read --web` opens the thread. Use `reply --draft` with a link or with mailbox and
 message IDs to save an email reply for review. Use `send --draft` to save a new draft.
-A thread you started with a send is
-in the `sent` folder until someone replies, which moves it to `inbox`, so
+Replies appear in `inbox` and the thread stays discoverable in `sent`, so
 `threads --folder inbox --unread` finds new replies. `--folder` takes `inbox`, `assigned`, `pending`, `sent`,
 `archived`, `trash`, or `spam`.
 
@@ -254,12 +256,12 @@ its `verifiedDomains` and `addresses`; pass `--from` with the first address its 
 Stage a new selector with an explicit retry key:
 
 ```sh
-samva email domains rotate-dkim dom_abc123 --idempotency-key rotation-2026-09 --dry-run
-samva email domains rotate-dkim dom_abc123 --idempotency-key rotation-2026-09 --json
+samva email domains rotate-dkim "$DOMAIN_ID" --idempotency-key rotation-2026-09 --dry-run
+samva email domains rotate-dkim "$DOMAIN_ID" --idempotency-key rotation-2026-09 --json
 ```
 
 Reuse the same key for retries. Publish the returned `record`, then run
-`samva email domains check dom_abc123` to advance verification and cut over.
+`samva email domains check "$DOMAIN_ID"` to advance verification and cut over.
 Keep `formerRecord` published. `minimumRetainUntil` is only a minimum retention horizon;
 retirement requires separate approval and verification that at least two actual former-record
 TTLs have elapsed. The command never removes DNS records.
@@ -275,7 +277,7 @@ identity and Artifact repository; Git owns the local checkout and synchronizatio
 
 ```sh
 samva templates init --name "Welcome email" --dir welcome-email
-# samva templates clone tproj_abc123 --dir welcome-email
+# samva templates clone "$PROJECT_ID" --dir welcome-email
 cd welcome-email
 bun install --frozen-lockfile
 bun run dev
@@ -475,19 +477,36 @@ the brand they were built against until they are republished.
 
 ## Scheduling and campaigns
 
+[Choose or create a topic](https://samva.dev/docs/channels/email/topics?utm_source=readme&utm_medium=cli) and check consent before creating
+a newsletter. Set `TOPIC_ID` to the ID from `samva topics list`. Tags narrow that audience.
+Choose a future instant once and save it with a unique key for each intended send or run.
+
+```sh
+export SCHEDULED_FOR=$(node -p 'new Date(Date.now() + 86400000).toISOString()')
+echo "$SCHEDULED_FOR"
+```
+
 ```sh
 samva scheduled-messages create --to ada@example.com --template-slug welcome-email \
-  --template-data '{"name":"Ada"}' --at 2026-08-01T09:00:00Z \
+  --template-data '{"name":"Ada"}' --at "$SCHEDULED_FOR" \
   --timezone America/New_York --idempotency-key welcome-ada
 samva scheduled-messages list --status pending
 samva scheduled-messages get <scheduled-message-id>
 samva scheduled-messages cancel <scheduled-message-id> --yes
 
-samva campaigns create --name "August launch" --template-slug august-launch \
+samva campaigns create --topic-id "$TOPIC_ID" --name "August launch" --template-slug august-launch \
   --include-tags newsletter
-samva campaigns runs create <campaign-id> --at 2026-08-01T09:00:00Z \
+```
+
+Save the campaign ID as `CAMPAIGN_ID`. Review the draft and audience before scheduling.
+After a timeout, check `samva campaigns runs list "$CAMPAIGN_ID"` before retrying with
+the same key and time. Never repeat creation to recover a run.
+
+```sh
+samva campaigns runs create "$CAMPAIGN_ID" --at "$SCHEDULED_FOR" \
   --idempotency-key august-launch
-samva campaigns runs recipients <campaign-id> <run-id> --status failed
+# Set RUN_ID from the returned run before reading its recipients.
+samva campaigns runs recipients "$CAMPAIGN_ID" "$RUN_ID" --status failed
 ```
 
 `--at` is an absolute ISO 8601 instant. `--timezone` is display and audit metadata for a
@@ -501,8 +520,10 @@ may still finish.
 For a required account notice, [check the revision and preview the draft](https://samva.dev/docs/channels/email/service-announcements?utm_source=readme&utm_medium=cli)
 before creating it. Each entry in `accounts.json` needs a unique `reference` and an `email`.
 Optional `name` names a new contact. To fill blanks with `externalId`, `profile` or `metadata`,
-grant contact write access. A restricted key needs `messages=write` and `announcements=write`.
-Estimates need at least `contacts=read`.
+grant contact write access. Use an organization key. A restricted key needs `messages=write` and `announcements=write`.
+Estimates need at least `contacts=read`. A namespace is a target filter. Read all pages with
+`samva campaigns list --revision maintenance-2027-03 --all --jsonl` and match the exact revision
+and namespace, including null for the organization.
 
 This creates a draft and sends nothing. The list, sender, content and pilot size are fixed.
 
@@ -615,9 +636,9 @@ inline JSON or `@file`; omit it for Samva's default test event. `--dry-run` vali
 the request without credentials, an API call, or an endpoint delivery.
 
 ```sh
-samva webhooks test wep_abc123 --dry-run
-samva webhooks test wep_abc123 --data '{"event":"webhook.test"}' --json
-samva webhooks test wep_abc123 --data @payload.json --json
+samva webhooks test "$ENDPOINT_ID" --dry-run
+samva webhooks test "$ENDPOINT_ID" --data '{"event":"webhook.test"}' --json
+samva webhooks test "$ENDPOINT_ID" --data @payload.json --json
 ```
 
 `samva email doctor` reports resolved profile, API URL, auth source, organization access, the send
@@ -687,8 +708,18 @@ issue send pins. Create or replace campaign content with
 the test sends only to the authenticated account email, with optional `--contact-id` for
 personalization. `--template-data` supplies recipient fallbacks. An issue supplies subject,
 preheader and body, so inline content and template references cannot accompany its pin.
-After creating the campaign, `samva campaigns runs create <campaign-id> --at <instant>
---idempotency-key <key>` schedules its pinned definition; scheduling takes no content override.
+
+After creating the campaign, save its ID as `CAMPAIGN_ID`. Review the pinned issue and
+audience. Choose a future ISO 8601 time for `SCHEDULED_FOR` and a unique `RUN_KEY` for this
+run. Scheduling uses the saved campaign definition and accepts no content override.
+
+```sh
+samva campaigns runs create "$CAMPAIGN_ID" --at "$SCHEDULED_FOR" --idempotency-key "$RUN_KEY"
+```
+
+If the request times out, check `samva campaigns runs list "$CAMPAIGN_ID"` before retrying.
+Reuse the same key and time for a retry of that run.
+
 `render` takes `--fixture <name> --target email|web`. `history --limit 20`
 returns a bounded set of commits. Writes support `--dry-run`; `delete` requires `--yes` outside
 a terminal. The API enforces namespace grants for issue workspace and send operations.

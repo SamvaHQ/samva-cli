@@ -56,9 +56,7 @@ export const renderCommand = Command.make("render", {
   template: Argument.String("template").pipe(
     Argument.withDescription("Template id, or the path of its .tsx entry"),
   ),
-  fixture: Flag.String("fixture").pipe(
-    Flag.withDescription("Fixture to render, such as no-tracking"),
-  ),
+  fixture: Flag.String("fixture").pipe(Flag.withDescription("Fixture to render, such as team")),
   channel: Flag.Literals("channel", ["email", "sms", "whatsapp"] as const).pipe(
     Flag.withDescription("Channel to render"),
     Flag.withDefault("email" as TemplateChannelName),
@@ -89,7 +87,7 @@ export const renderCommand = Command.make("render", {
   Command.withDescription("Render one fixture of a local template and print the result"),
   Command.withExamples([
     {
-      command: "samva templates render welcome --fixture no-tracking",
+      command: "samva templates render welcome --fixture team",
       description: "Print the subject, preheader and plain-text body",
     },
     {

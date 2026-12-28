@@ -88,7 +88,7 @@ const open = deriveOverride(
   Command.withDescription("Open the project workspace and read its revision, files, and conflicts"),
   Command.withExamples([
     {
-      command: "samva templates workspace open tmpl_abc123",
+      command: "samva templates workspace open $TEMPLATE_ID",
       description: "Start here: every other command is fenced to the revision this returns",
     },
   ]),
@@ -133,7 +133,7 @@ const patch = Command.make("patch", {
   Command.withExamples([
     {
       command:
-        "samva templates workspace patch tmpl_abc123 --revision 4 --set templates/welcome.tsx=./welcome.tsx --idempotency-key edit-1",
+        "samva templates workspace patch $TEMPLATE_ID --revision 4 --set templates/welcome.tsx=./welcome.tsx --idempotency-key edit-1",
       description: "Write one file, fenced to the revision you inspected",
     },
   ]),
@@ -204,12 +204,12 @@ const addAsset = Command.make("add-asset", {
   Command.withExamples([
     {
       command:
-        "samva templates workspace add-asset tmpl_abc123 ./logo.png --revision 4 --idempotency-key logo-1",
+        "samva templates workspace add-asset $TEMPLATE_ID ./logo.png --revision 4 --idempotency-key logo-1",
       description: "Add assets/logo.png; import it from the template, then save to commit it",
     },
     {
       command:
-        "samva templates workspace add-asset tmpl_abc123 ./logo@2x.png --path assets/logo.png --replace --revision 5 --idempotency-key logo-2",
+        "samva templates workspace add-asset $TEMPLATE_ID ./logo@2x.png --path assets/logo.png --replace --revision 5 --idempotency-key logo-2",
       description: "Change an existing asset in place",
     },
   ]),
@@ -250,7 +250,7 @@ const check = Command.make("check", {
   ),
   Command.withExamples([
     {
-      command: "samva templates workspace check tmpl_abc123",
+      command: "samva templates workspace check $TEMPLATE_ID",
       description:
         "Read the template id, input schema, fixture names, and located diagnostics without rendering or writing; --revision 5 fences the call to a revision you inspected",
     },
@@ -322,7 +322,7 @@ const save = deriveOverride(
   Command.withExamples([
     {
       command:
-        'samva templates workspace save tmpl_abc123 --revision 5 --head 0a1b… --message "Update welcome" --idempotency-key save-1',
+        'samva templates workspace save $TEMPLATE_ID --revision 5 --head 0a1b… --message "Update welcome" --idempotency-key save-1',
       description: "Commit the workspace; the receipt names the commit to publish",
     },
   ]),
@@ -382,7 +382,7 @@ const publish = deriveOverride(
   Command.withExamples([
     {
       command:
-        "samva templates workspace publish tmpl_abc123 --revision 6 --commit 0a1b… --entry templates/welcome.tsx --project-id tproj_abc123",
+        "samva templates workspace publish $TEMPLATE_ID --revision 6 --commit 0a1b… --entry templates/welcome.tsx --project-id $PROJECT_ID",
       description:
         "Complete the workspace journey; `templates publish` is the Git-clone equivalent",
     },
@@ -395,11 +395,11 @@ export const workspaceCommand = Command.make("workspace").pipe(
   ),
   Command.withExamples([
     {
-      command: "samva templates workspace open tmpl_abc123",
+      command: "samva templates workspace open $TEMPLATE_ID",
       description: "Read the revision every other workspace command is fenced to",
     },
     {
-      command: "samva templates workspace check tmpl_abc123 --revision 5",
+      command: "samva templates workspace check $TEMPLATE_ID --revision 5",
       description: "Read what the template declares and every finding, without writing",
     },
   ]),

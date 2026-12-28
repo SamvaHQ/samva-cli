@@ -120,7 +120,7 @@ const get = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Read a topic and its publishing defaults"),
-  Command.withExamples([{ command: "samva topics get tpc_1234567890abcdef --json" }]),
+  Command.withExamples([{ command: "samva topics get $TOPIC_ID --json" }]),
 );
 
 const create = deriveOverride(
@@ -206,7 +206,7 @@ const update = deriveOverride(
 ).pipe(
   Command.withDescription("Update a topic; changing its default preserves explicit subscriptions"),
   Command.withExamples([
-    { command: "samva topics update tpc_1234567890abcdef --name Updates --default opt_out" },
+    { command: "samva topics update $TOPIC_ID --name Updates --default opt_out" },
   ]),
 );
 
@@ -237,7 +237,7 @@ const remove = deriveOverride(
   Command.withDescription(
     "Delete a topic; default topics and topics used by active campaigns are refused",
   ),
-  Command.withExamples([{ command: "samva topics remove tpc_1234567890abcdef --dry-run --json" }]),
+  Command.withExamples([{ command: "samva topics remove $TOPIC_ID --dry-run --json" }]),
 );
 
 const setDefault = deriveOverride(
@@ -259,7 +259,7 @@ const setDefault = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Select the organization's default topic"),
-  Command.withExamples([{ command: "samva topics default tpc_1234567890abcdef --json" }]),
+  Command.withExamples([{ command: "samva topics default $TOPIC_ID --json" }]),
 );
 
 const listSubscriptions = deriveOverride(
@@ -307,7 +307,7 @@ const listSubscriptions = deriveOverride(
 ).pipe(
   Command.withDescription("List explicit topic subscriptions; absent rows use the topic default"),
   Command.withExamples([
-    { command: "samva topics subscriptions list tpc_1234567890abcdef --channel email --json" },
+    { command: "samva topics subscriptions list $TOPIC_ID --channel email --json" },
   ]),
 );
 
@@ -380,7 +380,7 @@ const setSubscriptions = deriveOverride(
   Command.withExamples([
     {
       command:
-        "samva topics subscriptions set tpc_1234567890abcdef --email ada@example.com --channel email --status subscribed --source import --json",
+        "samva topics subscriptions set $TOPIC_ID --email ada@example.com --channel email --status subscribed --source import --json",
     },
   ]),
 );

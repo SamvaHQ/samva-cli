@@ -233,7 +233,7 @@ const api = Command.make("api", {
       description: "Create a resource: fields become a JSON body and the method becomes POST",
     },
     {
-      command: "samva api webhooks/wep_abc123 -X DELETE -i",
+      command: "samva api webhooks/$ENDPOINT_ID -X DELETE -i",
       description: "Use another method and print the status line and headers",
     },
     {

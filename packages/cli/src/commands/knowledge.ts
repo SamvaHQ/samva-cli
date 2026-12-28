@@ -109,7 +109,7 @@ const list = deriveOverride<
     }),
 }).pipe(
   Command.withDescription("List knowledge sources reachable by this credential"),
-  Command.withExamples([{ command: "samva knowledge list --namespace ns_abc123 --json" }]),
+  Command.withExamples([{ command: "samva knowledge list --namespace $NAMESPACE_ID --json" }]),
 );
 
 const getFlags = { id: sourceIdArgument, json: jsonFlag };
@@ -125,7 +125,7 @@ const get = deriveOverride<
   render: (data) => printFields(objectRows(data)),
 }).pipe(
   Command.withDescription("Read one knowledge source within the caller's scope"),
-  Command.withExamples([{ command: "samva knowledge get ksrc_abc123 --json" }]),
+  Command.withExamples([{ command: "samva knowledge get $KNOWLEDGE_SOURCE_ID --json" }]),
 );
 
 const addWebsiteFlags = {
@@ -155,7 +155,7 @@ const addWebsite = deriveOverride<
   Command.withExamples([
     {
       command:
-        "samva knowledge add-website --url https://example.com --namespace ns_abc123 --dry-run",
+        "samva knowledge add-website --url https://example.com --namespace $NAMESPACE_ID --dry-run",
     },
   ]),
 );
@@ -188,7 +188,9 @@ const addFile = deriveOverride<
 }).pipe(
   Command.withDescription("Add an uploaded file for agents in the same namespace to search"),
   Command.withExamples([
-    { command: "samva knowledge add-file --media-id media_abc123 --namespace ns_abc123 --dry-run" },
+    {
+      command: "samva knowledge add-file --media-id $MEDIA_ID --namespace $NAMESPACE_ID --dry-run",
+    },
   ]),
 );
 
@@ -235,7 +237,7 @@ const addDrive = deriveOverride<
   Command.withExamples([
     {
       command:
-        "samva knowledge add-drive --account-id intgacct_abc123 --file-id 1AbC --namespace ns_abc123 --dry-run",
+        "samva knowledge add-drive --account-id $INTEGRATION_ACCOUNT_ID --file-id 1AbC --namespace $NAMESPACE_ID --dry-run",
     },
   ]),
 );
@@ -261,7 +263,7 @@ const sync = deriveOverride<
   render: (data) => printFields(objectRows(data)),
 }).pipe(
   Command.withDescription("Refresh a knowledge source within the caller's scope"),
-  Command.withExamples([{ command: "samva knowledge sync ksrc_abc123 --dry-run" }]),
+  Command.withExamples([{ command: "samva knowledge sync $KNOWLEDGE_SOURCE_ID --dry-run" }]),
 );
 
 export const knowledgeCommand = Command.make("knowledge").pipe(

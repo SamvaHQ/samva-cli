@@ -247,8 +247,8 @@ const update = deriveOverride(
 ).pipe(
   Command.withDescription("Change whether an organization-level domain is shared"),
   Command.withExamples([
-    { command: "samva email domains update dom_abc123 --shared true" },
-    { command: "samva email domains update dom_abc123 --shared false --dry-run" },
+    { command: "samva email domains update $DOMAIN_ID --shared true" },
+    { command: "samva email domains update $DOMAIN_ID --shared false --dry-run" },
   ]),
 );
 
@@ -298,7 +298,7 @@ const check = deriveOverride(
   ),
   Command.withExamples([
     {
-      command: "samva email domains check dom_abc123",
+      command: "samva email domains check $DOMAIN_ID",
       description: "Check domain verification now",
     },
   ]),
@@ -324,7 +324,7 @@ const rotateDkim = deriveOverride(
             new CliUsageError({
               code: "invalid_idempotency_key",
               message:
-                "--idempotency-key must contain between 1 and 255 characters. Example: samva email domains rotate-dkim dom_abc123 --idempotency-key rotation-2026-09",
+                "--idempotency-key must contain between 1 and 255 characters. Example: samva email domains rotate-dkim $DOMAIN_ID --idempotency-key rotation-2026-09",
             }),
           )
         : Effect.succeed({ id, idempotencyKey }),
@@ -380,11 +380,11 @@ const rotateDkim = deriveOverride(
   Command.withExamples([
     {
       command:
-        "samva email domains rotate-dkim dom_abc123 --idempotency-key rotation-2026-09 --dry-run",
+        "samva email domains rotate-dkim $DOMAIN_ID --idempotency-key rotation-2026-09 --dry-run",
     },
     {
       command:
-        "samva email domains rotate-dkim dom_abc123 --idempotency-key rotation-2026-09 --json",
+        "samva email domains rotate-dkim $DOMAIN_ID --idempotency-key rotation-2026-09 --json",
     },
   ]),
 );
@@ -418,8 +418,8 @@ const remove = deriveOverride(
 ).pipe(
   Command.withDescription("Permanently remove an email sending domain"),
   Command.withExamples([
-    { command: "samva email domains remove dom_abc123 --dry-run" },
-    { command: "samva email domains remove dom_abc123 --yes" },
+    { command: "samva email domains remove $DOMAIN_ID --dry-run" },
+    { command: "samva email domains remove $DOMAIN_ID --yes" },
   ]),
 );
 
@@ -448,8 +448,8 @@ const setDefault = deriveOverride(
 ).pipe(
   Command.withDescription("Make a verified domain the organization's default sending domain"),
   Command.withExamples([
-    { command: "samva email domains set-default dom_abc123 --dry-run" },
-    { command: "samva email domains set-default dom_abc123" },
+    { command: "samva email domains set-default $DOMAIN_ID --dry-run" },
+    { command: "samva email domains set-default $DOMAIN_ID" },
   ]),
 );
 
@@ -533,9 +533,9 @@ const customEnable = deriveOverride(
 ).pipe(
   Command.withDescription("Enable a custom tracking domain"),
   Command.withExamples([
-    { command: "samva email domains custom-tracking enable dom_abc123" },
-    { command: "samva email domains custom-tracking enable dom_abc123 --label links" },
-    { command: "samva email domains custom-tracking enable dom_abc123 --parent acme.com" },
+    { command: "samva email domains custom-tracking enable $DOMAIN_ID" },
+    { command: "samva email domains custom-tracking enable $DOMAIN_ID --label links" },
+    { command: "samva email domains custom-tracking enable $DOMAIN_ID --parent acme.com" },
   ]),
 );
 
@@ -553,7 +553,7 @@ const customStatus = deriveOverride(
   },
 ).pipe(
   Command.withDescription("Show a domain's custom tracking status"),
-  Command.withExamples([{ command: "samva email domains custom-tracking status dom_abc123" }]),
+  Command.withExamples([{ command: "samva email domains custom-tracking status $DOMAIN_ID" }]),
 );
 
 const customRecheck = deriveOverride(
@@ -572,7 +572,7 @@ const customRecheck = deriveOverride(
   Command.withDescription(
     "Check a domain's custom tracking certificate now instead of waiting for the next scheduled check",
   ),
-  Command.withExamples([{ command: "samva email domains custom-tracking recheck dom_abc123" }]),
+  Command.withExamples([{ command: "samva email domains custom-tracking recheck $DOMAIN_ID" }]),
 );
 
 const customDisable = deriveOverride(
@@ -611,14 +611,14 @@ const customDisable = deriveOverride(
 ).pipe(
   Command.withDescription("Disable and tear down a custom tracking domain"),
   Command.withExamples([
-    { command: "samva email domains custom-tracking disable dom_abc123 --dry-run" },
-    { command: "samva email domains custom-tracking disable dom_abc123 --yes" },
+    { command: "samva email domains custom-tracking disable $DOMAIN_ID --dry-run" },
+    { command: "samva email domains custom-tracking disable $DOMAIN_ID --yes" },
   ]),
 );
 
 const customTracking = Command.make("custom-tracking").pipe(
   Command.withDescription("Manage a domain's custom tracking (custom open/click subdomain)"),
-  Command.withExamples([{ command: "samva email domains custom-tracking enable dom_abc123" }]),
+  Command.withExamples([{ command: "samva email domains custom-tracking enable $DOMAIN_ID" }]),
   Command.withSubcommands([customEnable, customStatus, customRecheck, customDisable]),
 );
 

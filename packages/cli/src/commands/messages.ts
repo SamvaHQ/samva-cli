@@ -606,7 +606,7 @@ const get = Command.make("get", { id: Argument.String("id"), json: jsonFlag }).p
     "Get a message from the organization message log. For a mailbox message, use samva mailboxes read <mailbox-id> <message-id>.",
   ),
   Command.withShortDescription("Get a message from the organization message log"),
-  Command.withExamples([{ command: "samva messages get msg_abc123 --json" }]),
+  Command.withExamples([{ command: "samva messages get $MESSAGE_ID --json" }]),
   Command.withHandler(({ id, json }) =>
     readMessage(id).pipe(
       Effect.flatMap((reading) =>
@@ -648,7 +648,7 @@ const events = deriveOverride(
   },
 ).pipe(
   Command.withDescription("List lifecycle events for a message, oldest first"),
-  Command.withExamples([{ command: "samva messages events msg_abc123 --json" }]),
+  Command.withExamples([{ command: "samva messages events $MESSAGE_ID --json" }]),
 );
 
 const wait = Command.make("wait", {
@@ -658,8 +658,8 @@ const wait = Command.make("wait", {
 }).pipe(
   Command.withDescription("Wait for a message to be delivered or read"),
   Command.withExamples([
-    { command: "samva messages wait msg_abc123" },
-    { command: "samva messages wait msg_abc123 --timeout 30s --json" },
+    { command: "samva messages wait $MESSAGE_ID" },
+    { command: "samva messages wait $MESSAGE_ID --timeout 30s --json" },
   ]),
   Command.withHandler(({ id, timeout, json }) =>
     Effect.gen(function* () {

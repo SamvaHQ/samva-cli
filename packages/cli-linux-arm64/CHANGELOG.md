@@ -1,3 +1,12 @@
+## @samva/cli-linux-arm64@0.63.1
+
+### Recover a WhatsApp broadcast when scheduling fails
+
+If `samva whatsapp broadcasts create --run` creates a campaign but cannot confirm the run,
+the error includes the campaign ID and a command to check its runs. In JSON, read
+`details.campaignId`. Retry scheduling with that ID and the original key. Repeating creation
+makes another campaign.
+
 ## @samva/cli-linux-arm64@0.63.0
 
 ### Send a service announcement
