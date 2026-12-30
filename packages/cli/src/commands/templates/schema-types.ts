@@ -8,6 +8,7 @@
  * generated `unknown` would silently stop checking the caller's input, which is
  * the entire point of generating the type.
  */
+import { resolveSchemaPointer, schemaPointerSegments } from "@samva/core/templates/schema-pointer";
 import * as Predicate from "effect/Predicate";
 
 const RESERVED = new Set([
@@ -315,22 +316,29 @@ const emit = (
   }
   const reference = schema.$ref;
   if (typeof reference === "string") {
-    const key = reference.startsWith("#/$defs/") ? reference.slice("#/$defs/".length) : undefined;
-    const defs = isObject(root.$defs) ? root.$defs : undefined;
-    if (key === undefined || defs === undefined || defs[key] === undefined) {
+    const segments = schemaPointerSegments(reference);
+    const target = resolveSchemaPointer(root, reference);
+    if (segments === undefined || target === undefined) {
       state.problems.push({
         pointer,
-        message: `Only local #/$defs references are generated; found ${reference}.`,
+        message: `Only references to a schema in the same document are generated; found ${reference}.`,
       });
       return NEVER;
     }
-    const name = definitionName(state, key, Object.keys(defs).indexOf(key), pointer);
+    // A definition is named by its key, and any other place by its whole path.
+    const [container, key, ...deeper] = segments;
+    const label =
+      container === "$defs" && key !== undefined && deeper.length === 0
+        ? key
+        : ["input", ...segments].join("-");
+    const index = isObject(root.$defs) ? Object.keys(root.$defs).indexOf(label) : -1;
+    const name = definitionName(state, label, index, pointer);
     if (name === undefined) return NEVER;
     // Emit the definition once, and reserve its name before recursing so a
     // recursive schema names itself instead of expanding forever.
     if (!state.defs.has(name) && !state.emitting.has(name)) {
       state.emitting.add(name);
-      state.defs.set(name, emit(defs[key], `#/$defs/${key}`, root, state));
+      state.defs.set(name, emit(target, reference, root, state));
     }
     return text(name);
   }

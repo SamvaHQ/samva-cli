@@ -292,7 +292,7 @@ describe("resolveProjectBrand", () => {
       await chmod(script, 0o755);
       const resolution = await resolveProjectBrand({
         root: dir,
-        files: { "emails/welcome.tsx": 'import { BrandFooter } from "samva:brand/promo";\n' },
+        files: { "theme.css": '@import "samva:brand/promo";\n' },
         themePath: "theme.css",
         env: { PATH: bin },
       });

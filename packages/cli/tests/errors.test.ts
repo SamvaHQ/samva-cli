@@ -210,8 +210,8 @@ describe("API recovery metadata", () => {
         severity: "error",
         message: "Use a supported email element.",
         origins: [
-          { fileName: "emails/welcome.tsx", lineNumber: 12, columnNumber: 3 },
-          { fileName: "components/card.tsx", lineNumber: 7, columnNumber: 5 },
+          { fileName: "emails/welcome/email.html", lineNumber: 12, columnNumber: 3 },
+          { fileName: "components/order-card.html", lineNumber: 7, columnNumber: 5 },
         ],
       },
       { code: "no-template", severity: "error", message: "Declare a template.", origins: [] },
@@ -231,8 +231,8 @@ describe("API recovery metadata", () => {
       next: "Fix the template source at the listed diagnostics, then save again.",
     });
     expect(formatErrorDetails(error)).toBe(
-      "\n  emails/welcome.tsx:12:3 error unsupported-element: Use a supported email element." +
-        "\n    via components/card.tsx:7:5" +
+      "\n  emails/welcome/email.html:12:3 error unsupported-element: Use a supported email element." +
+        "\n    via components/order-card.html:7:5" +
         "\n  Template source error no-template: Declare a template.",
     );
   });

@@ -20,19 +20,12 @@ const PUBLISHED_ASSET_BASE = `https://${forStage("production").cdn}`;
 
 /**
  * What to do about a finding whose compiler fix assumes context a local command lacks: the
- * compiler cannot know where a Samva project's assets are served from, or that a file it was
- * asked about is a partial rather than a template.
+ * compiler cannot know where a Samva project's assets are served from.
  */
-const localFix = (diagnostic: ToolchainDiagnostic): string | undefined => {
-  switch (diagnostic.code) {
-    case "missing-asset-base":
-      return `Pass --asset-base with the HTTPS origin that serves the imported files. Samva hosts the assets of a published template at ${PUBLISHED_ASSET_BASE}, so \`--asset-base ${PUBLISHED_ASSET_BASE}\` checks a Samva project as it publishes.`;
-    case "no-template":
-      return `${diagnostic.fix ?? "Default-export defineTemplate({ ... })."} A partial such as a file under templates/blocks/ is not a template: render a template that imports it, and fix this file's other findings.`;
-    default:
-      return diagnostic.fix;
-  }
-};
+const localFix = (diagnostic: ToolchainDiagnostic): string | undefined =>
+  diagnostic.code === "missing-asset-base"
+    ? `Pass --asset-base with the HTTPS origin that serves the imported files. Samva hosts the assets of a published template at ${PUBLISHED_ASSET_BASE}, so \`--asset-base ${PUBLISHED_ASSET_BASE}\` checks a Samva project as it publishes.`
+    : diagnostic.fix;
 
 /** Normalize a compiler finding; `file` is used when the finding names no origin. */
 export const reportDiagnostic = (

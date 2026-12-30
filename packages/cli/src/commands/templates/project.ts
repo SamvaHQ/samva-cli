@@ -1,7 +1,12 @@
 import { resolve } from "node:path";
 
 import { Digest } from "@samva/core/shared/digest";
-import { declaredTemplateEntry } from "@samva/core/templates/declared-id";
+import {
+  isLegacyTemplateEntryPath,
+  legacyTemplateEntryMessage,
+  readTemplateEntry,
+  TEMPLATE_ENTRY_ROOTS,
+} from "@samva/core/templates/entry-path";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -24,7 +29,13 @@ import {
 import { getAuthenticatedJson, getClientProvider } from "../../lib/client";
 import { jsonFlag, printFields, printJson } from "../../lib/output";
 import { readStdinUtf8 } from "../../lib/stdin";
-import { buildDir } from "./local-build";
+import {
+  ENTRY_EXAMPLE,
+  localEntries,
+  notAnEntryMessage,
+  projectPath,
+  refuseLegacyEntry,
+} from "./local-entries";
 
 const templateId = Argument.String("id").pipe(Argument.withDescription("Template id"));
 
@@ -247,6 +258,11 @@ const cloneProject = Effect.fn("Templates.cloneProject")(function* (input: {
   };
 });
 
+const warnLegacyEntry = (entryPath: string) =>
+  isLegacyTemplateEntryPath(entryPath)
+    ? Effect.logWarning(legacyTemplateEntryMessage(entryPath))
+    : Effect.void;
+
 export const clone = Command.make("clone", {
   id: projectOrTemplateId,
   dir: Flag.Directory("dir").pipe(Flag.withDescription("Destination directory"), Flag.optional),
@@ -274,6 +290,7 @@ export const clone = Command.make("clone", {
         ["Branch", result.branch],
         ["Commit", result.commit],
       ]);
+      yield* warnLegacyEntry(result.entryPath);
       yield* Effect.logInfo(`\nNext:\n  cd ${result.dir}\n  bun install --frozen-lockfile`);
     }).pipe(json ? Effect.provideService(References.MinimumLogLevel, "None") : identity),
   ),
@@ -401,6 +418,7 @@ export const init = Command.make("init", {
           ["Directory", payload.dir],
           ["Commit", payload.commit],
         ]);
+        yield* warnLegacyEntry(payload.entryPath);
         yield* Effect.logInfo(`\nNext:\n  cd ${payload.dir}\n  bun install --frozen-lockfile`);
       }).pipe(json ? Effect.provideService(References.MinimumLogLevel, "None") : identity),
   ),
@@ -492,53 +510,40 @@ const resolveProjectId = Effect.fn("Templates.resolveProjectId")(function* (
   return projectId;
 });
 
-/**
- * The folders a project keeps template entries in, `templates/` first. The CLI ships without
- * the platform's private core package, so this list mirrors `TEMPLATE_ENTRY_ROOTS` there; a
- * platform test keeps the two equal.
- */
-export const ENTRY_ROOTS = ["templates", "emails"] as const;
-const ENTRY_PATH = new RegExp(`^(?:${ENTRY_ROOTS.join("|")})/.+\\.tsx$`);
-const ENTRY_ROOTS_LABEL = ENTRY_ROOTS.map((root) => `${root}/*.tsx`).join(" or ");
+/** The folders a project keeps template entries in, `templates/` first. */
+export const ENTRY_ROOTS = TEMPLATE_ENTRY_ROOTS;
 const TEMPLATE_SLUG = /^(?=.{1,100}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const entryPathArgument = (name: string, description: string) =>
   Argument.String(name).pipe(
     Argument.withDescription(description),
     Argument.filterMap(
-      (value) => {
-        const normalized = value.replace(/^\.\//, "");
-        return ENTRY_PATH.test(normalized) ? Option.some(normalized) : Option.none();
-      },
-      (value) => `${value} is not a ${ENTRY_ROOTS_LABEL} entry path`,
+      (value) => Option.fromUndefinedOr(readTemplateEntry(projectPath(value))),
+      notAnEntryMessage,
     ),
   );
+
+const smsNotRegistered = (path: string) =>
+  new CliUsageError({
+    code: "sms_not_registered",
+    message: `${path} is not registered: Samva registers email.html and whatsapp.html messages. \`samva templates render ${path} --fixture standard\` previews it here.`,
+  });
 
 const humanize = (id: string): string => {
   const words = id.replace(/[-_.]+/g, " ").trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-/**
- * Read the local declaration before the file reaches the project repository.
- */
-const localEntry = Effect.fn("Templates.localEntry")(function* (entryPath: string) {
-  const source = yield* Effect.tryPromise({
-    try: () => Bun.file(entryPath).text(),
-    catch: (cause) =>
-      new SamvaCliError({ message: `Could not read ${entryPath}: ${String(cause)}` }),
-  });
-  return declaredTemplateEntry(source);
-});
-
 export const add = Command.make("add", {
-  entry: entryPathArgument("entry", "Entry file to register, such as templates/reset.tsx"),
+  entry: entryPathArgument("entry", `Entry file to register, such as ${ENTRY_EXAMPLE}`),
   name: Flag.String("name").pipe(
-    Flag.withDescription("Template name (defaults from the entry's defineTemplate id)"),
+    Flag.withDescription("Template name (defaults from the entry's local id)"),
     Flag.optional,
   ),
   slug: Flag.String("slug").pipe(
-    Flag.withDescription("Template handle (defaults to the entry's defineTemplate id)"),
+    Flag.withDescription(
+      "Template handle (defaults to the entry's local id: what sml.json pins, else the path)",
+    ),
     Flag.optional,
   ),
   projectId: projectIdFlag,
@@ -548,54 +553,39 @@ export const add = Command.make("add", {
   ),
   json: jsonFlag,
 }).pipe(
-  Command.withDescription("Register another template entry in a template project"),
+  Command.withDescription(
+    "Register another email or WhatsApp entry in a template project; each language is registered separately",
+  ),
   Command.withExamples([
     {
-      command: "samva templates add templates/reset.tsx",
-      description: "Register a local entry under the handle its defineTemplate id declares",
+      command: "samva templates add templates/reset/email.html",
+      description: "Register a local entry under its local id, reset-email",
     },
     {
       command:
-        'samva templates add templates/reset.tsx --slug password-reset --name "Password reset"',
-      description: "Register an entry that is not written yet, or override the defaults",
+        'samva templates add templates/reset/email.html --slug password-reset --name "Password reset"',
+      description: "Override the handle and name",
     },
   ]),
   Command.withHandler(({ entry, name, slug, projectId, dryRun, json }) =>
     Effect.gen(function* () {
       const project = yield* resolveProjectId(projectId);
+      const channel = entry.channel;
+      if (channel === "sms") return yield* smsNotRegistered(entry.path);
+      const id = (yield* localEntries(entry)).get(entry.path)?.id ?? entry.id;
       const explicitSlug = Option.getOrUndefined(slug);
-      const explicitName = Option.getOrUndefined(name);
-      const local = (yield* Effect.promise(() => Bun.file(entry).exists()))
-        ? yield* localEntry(entry)
-        : undefined;
-      const built =
-        local !== undefined &&
-        local.id === undefined &&
-        (explicitSlug === undefined || explicitName === undefined)
-          ? (yield* buildDir(undefined, undefined)).files.find(({ id }) => id === entry)?.template
-          : undefined;
-      const declared = local?.id ?? built?.template;
-      const channels = local?.channels.length ? local.channels : built?.channels;
-      const channel = channels?.find(
-        (candidate) => candidate === "email" || candidate === "whatsapp",
-      );
-      const resolvedSlug = explicitSlug ?? declared;
-      if (resolvedSlug === undefined) {
-        return yield* new SamvaCliError({
-          message: `${entry} does not build to a defineTemplate template here. Pass --slug and --name to register it before it exists.`,
-        });
-      }
+      const resolvedSlug = explicitSlug ?? id;
       if (!TEMPLATE_SLUG.test(resolvedSlug)) {
         return yield* new SamvaCliError({
-          message: `defineTemplate id ${JSON.stringify(resolvedSlug)} is not a valid handle (lowercase kebab-case). Pass --slug.`,
+          message: `${JSON.stringify(resolvedSlug)} is not a valid handle (lowercase kebab-case). Pass --slug.`,
         });
       }
       const request = {
         projectId: project,
-        entryPath: entry,
-        name: explicitName ?? humanize(declared ?? resolvedSlug),
+        entryPath: entry.path,
+        name: Option.getOrUndefined(name) ?? humanize(id),
         slug: resolvedSlug,
-        ...(channel === undefined ? {} : { channel }),
+        channel,
       };
       if (dryRun) {
         const result = { action: "templates.add", dryRun: true, request };
@@ -609,12 +599,12 @@ export const add = Command.make("add", {
         ]);
       }
       const client = yield* getClientProvider;
-      const { projectId: id, ...entryRequest } = request;
-      const added = yield* Templates.addEntry({ id, ...entryRequest }).pipe(
+      const { projectId: templateProjectId, ...entryRequest } = request;
+      const added = yield* Templates.addEntry({ id: templateProjectId, ...entryRequest }).pipe(
         client.provide,
         Effect.mapError((error) =>
           toCliApiError(
-            `Could not register ${entry}${explicitSlug === undefined ? " (pass --slug if the handle is taken)" : ""}`,
+            `Could not register ${entry.path}${explicitSlug === undefined ? " (pass --slug if the handle is taken)" : ""}`,
             error,
           ),
         ),
@@ -639,66 +629,90 @@ export const move = Command.make("move", {
   projectId: projectIdFlag,
   json: jsonFlag,
 }).pipe(
-  Command.withDescription("Point a template at another entry file in its project"),
+  Command.withDescription("Point a template at another entry file of the same channel"),
   Command.withExamples([
     {
-      command: "samva templates move templates/reset.tsx templates/account/reset.tsx",
+      command: "samva templates move templates/reset.tsx templates/reset/email.html",
+      description: "Point a converted TSX template at its HTML; id, handle, and history are kept",
+    },
+    {
+      command: "samva templates move templates/reset/email.html templates/account/reset/email.html",
       description: "Keep the template's id, handle, and publications after `git mv`",
     },
   ]),
   Command.withHandler(({ from, to, projectId, json }) =>
     Effect.gen(function* () {
       const project = yield* resolveProjectId(projectId);
-      const template = findEntry(yield* listProjectTemplates(project), from);
+      const reference = projectPath(from);
+      const template = findEntry(yield* listProjectTemplates(project), reference);
       if (template === undefined) {
         return yield* new SamvaCliError({
           message: `${from} is not a template in project ${project}.`,
         });
       }
+      if (to.channel === "sms") return yield* smsNotRegistered(to.path);
+      if (template.channel !== to.channel) {
+        return yield* new CliUsageError({
+          code: "channel_mismatch",
+          message: `${template.slug} is ${template.channel === "email" ? "an email" : "a WhatsApp"} template, and ${to.path} is ${to.channel === "email" ? "an email" : "a WhatsApp"} message. Move it to ${template.channel === "email" ? "an email.html" : "a whatsapp.html"} file.`,
+        });
+      }
       const client = yield* getClientProvider;
-      const moved = yield* Templates.update({ id: template.id, data: { entryPath: to } }).pipe(
+      const moved = yield* Templates.update({ id: template.id, data: { entryPath: to.path } }).pipe(
         client.provide,
         Effect.mapError((error) => toCliApiError("Could not move template entry", error)),
       );
-      if (json) return yield* printJson(moved);
+      const converted = isLegacyTemplateEntryPath(template.entryPath);
+      const local = converted
+        ? (yield* localEntries(to).pipe(
+            Effect.catchTag("SamvaCliError", () => Effect.undefined),
+          ))?.get(to.path)
+        : undefined;
+      // The handle is only a guess at the id the TSX source declared, so a pinned id stands.
+      const idWarning =
+        local === undefined || local.pinned || local.id === moved.slug
+          ? undefined
+          : `If the previous local id was ${moved.slug}, keep it by adding ${JSON.stringify(to.path)}: ${JSON.stringify(moved.slug)} under "ids" in sml.json.`;
+      if (json)
+        return yield* printJson(
+          idWarning === undefined ? moved : { ...moved, warnings: [idWarning] },
+        );
       yield* printFields([
         ["Template", moved.id],
         ["Handle", moved.slug],
         ["Entry", moved.entryPath],
       ]);
-      yield* Effect.logInfo(
-        `\nPublish fails until a pushed commit has ${to}; move the file with \`git mv\` if you have not.`,
-      );
+      if (!converted) {
+        return yield* Effect.logInfo(
+          `\nPublish fails until a pushed commit has ${to.path}; move the file with \`git mv\` if you have not.`,
+        );
+      }
+      yield* Effect.logInfo(`\nPublish fails until a pushed commit has ${to.path}.`);
+      // A warning, so a script or agent without a terminal sees it too.
+      if (idWarning !== undefined) yield* Effect.logWarning(idWarning);
     }).pipe(json ? Effect.provideService(References.MinimumLogLevel, "None") : identity),
   ),
 );
 
-/**
- * Entry files at `commit` that call `defineTemplate` but are not registered. A textual
- * scan: it needs no installed toolchain, and a helper that happens to mention
- * `defineTemplate` is reported rather than silently hidden. Registration addresses
- * `.tsx` entries under an entry root, so those are the directories scanned.
- */
+/** Email and WhatsApp entries at `commit` that no template is registered to. */
 const unregisteredEntries = Effect.fn("Templates.unregisteredEntries")(function* (
   commit: string,
   templates: ReadonlyArray<TemplateRecord>,
 ) {
-  const matches = yield* runGit([
-    "grep",
-    "-l",
-    "defineTemplate",
+  const tracked = yield* runGit([
+    "ls-tree",
+    "-r",
+    "-z",
+    "--name-only",
     commit,
     "--",
-    ...ENTRY_ROOTS.map((root) => `${root}/`),
-  ]).pipe(
-    // `git grep` exits 1 when nothing matches.
-    Effect.catch(() => Effect.succeed("")),
-  );
-  const registered = new Set(templates.map(({ entryPath }) => entryPath));
-  return matches
-    .split("\n")
-    .map((line) => line.slice(line.indexOf(":") + 1))
-    .filter((path) => ENTRY_PATH.test(path) && !registered.has(path));
+    ...ENTRY_ROOTS,
+  ]);
+  const registered = new Set<string>(templates.map(({ entryPath }) => entryPath));
+  return tracked.split("\0").filter((path) => {
+    const entry = readTemplateEntry(path);
+    return entry !== undefined && entry.channel !== "sms" && !registered.has(path);
+  });
 });
 
 const publishTargets = Effect.fn("Templates.publishTargets")(function* (input: {
@@ -707,26 +721,50 @@ const publishTargets = Effect.fn("Templates.publishTargets")(function* (input: {
   readonly project: string;
   readonly templates: ReadonlyArray<TemplateRecord>;
 }) {
-  const entries = input.templates;
-  if (input.all) {
-    const [first, ...rest] = entries;
-    if (first !== undefined) return { first, targets: [first, ...rest] };
-    return yield* new SamvaCliError({
-      message: `Project ${input.project} has no templates.`,
-    });
-  }
+  if (input.all) return input.templates;
   if (input.reference !== undefined) {
     const template = findEntry(input.templates, input.reference);
-    if (template !== undefined) return { first: template, targets: [template] };
+    if (template !== undefined) return [template];
+    yield* refuseLegacyEntry(input.reference);
+    if (readTemplateEntry(input.reference)?.channel === "sms")
+      return yield* smsNotRegistered(input.reference);
     return yield* new SamvaCliError({
       message: `${input.reference} is not a template in project ${input.project}. Register it with \`samva templates add ${input.reference}\`.`,
     });
   }
-  const [first, ...rest] = entries;
-  if (first !== undefined && rest.length === 0) return { first, targets: [first] };
+  if (input.templates.length === 1) return input.templates;
   return yield* new SamvaCliError({
-    message: `Project ${input.project} has ${entries.length} templates. Pass an entry path or --all.`,
+    message: `Project ${input.project} has ${input.templates.length} templates. Pass an entry path or --all.`,
   });
+});
+
+/** The workspace revision a publish is fenced to, once the commit is known to be pushed. */
+const publishRevision = Effect.fn("Templates.publishRevision")(function* (
+  id: string,
+  commitSha: string,
+) {
+  const client = yield* getClientProvider;
+  const [repository, workspace] = yield* Effect.all(
+    [
+      Templates.getGitRepository({ id }).pipe(client.provide),
+      Templates.openWorkspace({ id }).pipe(client.provide),
+    ],
+    { concurrency: 2 },
+  ).pipe(Effect.mapError((error) => toCliApiError("Could not open the template project", error)));
+  yield* runGit([
+    "merge-base",
+    "--is-ancestor",
+    commitSha,
+    `refs/remotes/origin/${repository.defaultBranch}`,
+  ]).pipe(
+    Effect.mapError(
+      () =>
+        new SamvaCliError({
+          message: `Commit ${commitSha} is not on origin/${repository.defaultBranch}. Push it to the template project's default branch before publishing.`,
+        }),
+    ),
+  );
+  return workspace.workspace.revision;
 });
 
 export const publish = Command.make("publish", {
@@ -750,7 +788,7 @@ export const publish = Command.make("publish", {
   Command.withDescription("Publish template entries at an exact clean, pushed commit"),
   Command.withExamples([
     {
-      command: "samva templates publish templates/reset.tsx",
+      command: "samva templates publish templates/reset/email.html",
       description: "Publish one entry at the current commit",
     },
     {
@@ -760,7 +798,7 @@ export const publish = Command.make("publish", {
   ]),
   Command.withHandler(({ entry, all, commit, projectId, json }) =>
     Effect.gen(function* () {
-      const reference = Option.getOrUndefined(entry);
+      const reference = Option.getOrUndefined(Option.map(entry, projectPath));
       if (all && reference !== undefined) {
         return yield* new CliUsageError({
           code: "publish_target_conflict",
@@ -777,60 +815,54 @@ export const publish = Command.make("publish", {
       const commitSha = yield* runGit(["rev-parse", `${commit}^{commit}`]);
       yield* runGit(["fetch", "--quiet", "origin"]);
       const templates = yield* listProjectTemplates(project);
-      const { first, targets } = yield* publishTargets({ all, reference, project, templates });
+      const targets = yield* publishTargets({ all, reference, project, templates });
+      const first = targets.find((template) => !isLegacyTemplateEntryPath(template.entryPath));
+      const revision =
+        first === undefined ? undefined : yield* publishRevision(first.id, commitSha);
       const client = yield* getClientProvider;
-      const [repository, workspace] = yield* Effect.all(
-        [
-          Templates.getGitRepository({ id: first.id }).pipe(client.provide),
-          Templates.openWorkspace({ id: first.id }).pipe(client.provide),
-        ],
-        { concurrency: 2 },
-      ).pipe(
-        Effect.mapError((error) => toCliApiError("Could not open the template project", error)),
-      );
-      yield* runGit([
-        "merge-base",
-        "--is-ancestor",
-        commitSha,
-        `refs/remotes/origin/${repository.defaultBranch}`,
-      ]).pipe(
-        Effect.mapError(
-          () =>
-            new SamvaCliError({
-              message: `Commit ${commitSha} is not on origin/${repository.defaultBranch}. Push it to the template project's default branch before publishing.`,
-            }),
-        ),
-      );
       // Each entry is a separate SDK call with its own key, reused across retries.
       const results = yield* Effect.forEach(
         targets,
-        (template) =>
-          Templates.publish({
+        (template) => {
+          const identified = {
+            templateId: template.id,
+            slug: template.slug,
+            entryPath: template.entryPath,
+          };
+          if (revision === undefined || isLegacyTemplateEntryPath(template.entryPath)) {
+            // No publish takes a .tsx path, so what to do about it is said here.
+            return runGit(["cat-file", "-e", `${commitSha}:${template.entryPath}`]).pipe(
+              Effect.match({
+                onSuccess: () => legacyTemplateEntryMessage(template.entryPath),
+                onFailure: () =>
+                  `This template is still registered as ${template.entryPath}, which commit ${commitSha} does not have. Point it at the HTML file that replaced it with \`samva templates move ${template.entryPath} <new file>\`, then publish.`,
+              }),
+              Effect.map((error) => ({ ...identified, ok: false as const, error })),
+            );
+          }
+          return Templates.publish({
             id: template.id,
             projectId: project,
             commitSha,
             entryPath: template.entryPath,
-            expectedWorkspaceRevision: workspace.workspace.revision,
+            expectedWorkspaceRevision: revision,
           }).pipe(
             client.provide,
             Effect.match({
               onSuccess: (publication) => ({
-                templateId: template.id,
-                slug: template.slug,
-                entryPath: template.entryPath,
+                ...identified,
                 ok: true as const,
                 publicationId: publication.id,
                 status: publication.status,
               }),
               onFailure: (error) => ({
-                templateId: template.id,
-                slug: template.slug,
-                entryPath: template.entryPath,
+                ...identified,
                 ok: false as const,
                 error: formatApiError("Could not publish", error),
               }),
             }),
-          ),
+          );
+        },
         { concurrency: 1 },
       );
       const unregistered = all ? yield* unregisteredEntries(commitSha, templates) : [];

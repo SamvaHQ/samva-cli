@@ -288,7 +288,7 @@ describe("toolchainSkew", () => {
     expect(message).toContain("this project has @samva/markup 0.1.0");
     expect(message).toContain(`this CLI drives ${AUTHORING_MINOR}.x`);
     expect(message).toContain(
-      `npm install --save-dev @samva/markup@~${AUTHORING_MINOR}.0 @samva/vite@~${AUTHORING_MINOR}.0`,
+      `npm install --save-dev @samva/markup@~${AUTHORING_MINOR}.0 @samva/vite@~${AUTHORING_MINOR}.0 vite@8`,
     );
   });
 

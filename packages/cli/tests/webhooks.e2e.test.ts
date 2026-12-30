@@ -111,7 +111,7 @@ describe("webhooks secret", () => {
   it("documents the command and requires an id before making a request", async () => {
     const help = await cli(["secret", "--help"]);
     expect(help.code).toBe(0);
-    expect(help.stdout).toContain("samva webhooks secret wep_abc123 --json");
+    expect(help.stdout).toContain("samva webhooks secret $ENDPOINT_ID --json");
     const missing = await cli(["secret", "--json"]);
     expect(missing.code).toBe(2);
     expect(requests).toEqual([]);

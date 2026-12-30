@@ -78,6 +78,71 @@ const example = (schema: Schema.Top): unknown => {
   throw new Error("No wire example satisfies the contract");
 };
 
+const campaignDraft = {
+  version: 1,
+  name: "January classes",
+  topicId: "tpc_1234567890123456",
+  from: { email: "hello@example.com", name: "Harbour Coffee" },
+  replyMailboxId: null,
+  audience: {
+    scope: "selected",
+    includeTags: ["regulars"],
+    groupIds: ["cgrp_1234567890123456"],
+    contactIds: [],
+    excludeTags: ["staff"],
+  },
+  source: {
+    kind: "document",
+    document: {
+      version: 1,
+      subject: [
+        { type: "text", text: "Your seat, " },
+        { type: "field", field: "firstName" },
+      ],
+      preheader: [{ type: "text", text: "Two new classes" }],
+      look: "modern",
+      accent: "ocean",
+      blocks: [
+        { id: "title", type: "heading", level: 1, content: [{ type: "text", text: "January" }] },
+        {
+          id: "words",
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Book a " },
+            { type: "text", text: "class", bold: true, href: "https://example.com/classes" },
+          ],
+        },
+        { id: "book", type: "button", label: "Book", href: "https://example.com/book" },
+      ],
+      fallbacks: { firstName: "there" },
+    },
+  },
+};
+
+const issueVersion = { path: "issues/october.md", commit: "a".repeat(40) };
+
+/**
+ * Inputs for operations that name a saved issue. Generated strings never form an issue path, whose
+ * rule is a predicate the generator cannot see.
+ */
+const declaredInputs: Readonly<
+  Record<string, { readonly query?: unknown; readonly payload?: unknown }>
+> = {
+  "newsletterIssues.versions": { query: { path: issueVersion.path } },
+  "newsletterIssues.version": { query: issueVersion },
+  "newsletterIssues.renderVersion": { payload: { ...issueVersion, target: "email" } },
+  "newsletterIssues.restore": {
+    payload: { ...issueVersion, expectedRevision: "4", expectedHead: "b".repeat(40) },
+  },
+};
+
+/** A declared input still has to satisfy the contract it stands in for. */
+const declared = (schema: Schema.Top, input: unknown): unknown => {
+  const codec = Schema.make<Schema.Codec<unknown>>(schema.ast);
+  const strict = { onExcessProperty: "error" } as const;
+  return Schema.encodeUnknownSync(codec, strict)(Schema.decodeUnknownSync(codec, strict)(input));
+};
+
 const payloadExample = (operation: PublicOperation): unknown => {
   if (operation.operationId === "analytics.exportData") {
     return { after: "2026-01-01T00:00:00.000Z", before: "2026-01-02T00:00:00.000Z" };
@@ -100,8 +165,14 @@ const payloadExample = (operation: PublicOperation): unknown => {
       },
     };
   }
+  // A written email has ids, links and lengths that generated values never satisfy together.
+  if (operation.operationId === "campaignDrafts.create") return { document: campaignDraft };
+  if (operation.operationId === "campaignDrafts.replace")
+    return { expectedRevision: "revision_1", document: campaignDraft };
   const codec = operation.payload.get("application/json")?.schemas[0];
-  return codec === undefined ? undefined : example(codec);
+  if (codec === undefined) return undefined;
+  const input = declaredInputs[operation.operationId]?.payload;
+  return input === undefined ? example(codec) : declared(codec, input);
 };
 
 export const requestExample = (operation: PublicOperation) => {
@@ -127,16 +198,16 @@ export const requestExample = (operation: PublicOperation) => {
       ({ type }) => !SchemaAST.isOptional(type),
     );
     if (required.length > 0) {
-      const wire = example(querySchema);
+      const input = declaredInputs[operation.operationId]?.query;
+      const wire = input === undefined ? example(querySchema) : declared(querySchema, input);
       for (const { name } of required) {
-        if (
-          typeof name !== "string" ||
-          !Predicate.isObject(wire) ||
-          typeof wire[name] !== "string"
-        ) {
+        const value = typeof name === "string" && Predicate.isObject(wire) ? wire[name] : undefined;
+        // A repeatable parameter encodes as an array: one flag, and one query pair, per item.
+        const values = Array.isArray(value) ? value : [value];
+        if (typeof name !== "string" || values.length === 0 || !values.every(Predicate.isString)) {
           throw new Error(`No query example for ${operation.operationId}: ${String(name)}`);
         }
-        query.push([name, wire[name]]);
+        query.push(...values.map((item) => [name, item] as const));
       }
     }
   }

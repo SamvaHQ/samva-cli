@@ -22,7 +22,7 @@ const summary = (id: string, slug: string, channel: string) => ({
   projectId: PROJECT_ID,
   namespaceId: null,
   shared: false,
-  entryPath: `templates/${slug}.tsx`,
+  entryPath: `templates/${slug}/email.html`,
   mailboxHistory: null,
   status: "draft",
   isActive: true,

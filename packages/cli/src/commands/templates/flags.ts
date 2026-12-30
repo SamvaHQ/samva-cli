@@ -3,7 +3,7 @@ import * as Flag from "effect/cli/Flag";
 /** The templates directory; unset means `templates/` and `emails/`, whichever exist. */
 export const dirFlag = Flag.Directory("dir").pipe(
   Flag.withDescription(
-    "Directory containing your .tsx templates (default: templates/ and emails/, whichever exist)",
+    "Directory containing your templates (default: templates/ and emails/, whichever exist)",
   ),
   Flag.optional,
 );

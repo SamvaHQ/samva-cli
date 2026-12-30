@@ -17,12 +17,12 @@ describe("reportDiagnostic fixes for local commands", () => {
     );
   });
 
-  it("tells a partial apart from a template", () => {
-    const fix = reportDiagnostic(finding("no-template", "Default-export defineTemplate."), {
-      file: "templates/blocks/header.tsx",
-    }).fix;
-    expect(fix).toContain("Default-export defineTemplate.");
-    expect(fix).toContain("render a template that imports it");
+  it("keeps the compiler's account of which files are entries", () => {
+    const entries = "An entry is email.html, whatsapp.html or sms.txt in its own directory.";
+    const reported = reportDiagnostic(finding("no-template", entries), {
+      file: "templates/notes.html",
+    });
+    expect(reported).toMatchObject({ file: "templates/notes.html", fix: entries });
   });
 
   it("keeps the compiler's fix for every other finding", () => {

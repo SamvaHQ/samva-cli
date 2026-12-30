@@ -287,7 +287,7 @@ The starter repository contains `@samva/markup`, `@samva/vite`, Vite, the projec
 lockfile. The CLI deliberately loads `@samva/vite` from the current project, so local preview,
 check, render, and build use the compiler version recorded in that lockfile. A project without
 `@samva/markup`, `@samva/vite`, and `vite` fails with the install command
-(`npm install --save-dev @samva/markup @samva/vite vite`). The clone has a normal HTTPS
+(`npm install --save-dev @samva/markup@~0.27.0 @samva/vite@~0.27.0 vite@8`). The clone has a normal HTTPS
 `origin`; its repository-local credential helper obtains a one-hour, repository-scoped Artifact
 credential from Samva when Git needs one. The credential is not written to the remote URL or Git
 configuration.
@@ -299,48 +299,53 @@ before `templates check`, `render`, or `dev`.
 samva templates dev
 samva templates check
 samva templates check --json
-samva templates render welcome --fixture default
-samva templates snapshot welcome --fixture default
+samva templates render templates/welcome/email.html --fixture standard
+samva templates snapshot templates/welcome/email.html --fixture standard
 samva templates build --out dist/templates.json
 samva templates check --watch
 samva templates check --watch --jsonl
-git add templates theme.css
+git add templates components theme.css
 git commit -m "feat: update welcome email"
 git push origin main
 samva templates publish --commit HEAD --json
 ```
 
-A project holds as many emails as you need, sharing its components, theme, and lockfile. Write
+A project holds as many messages as you need, sharing its components, theme, and lockfile. Write
 another entry, register it, then publish every entry at one commit:
 
 ```sh
-samva templates add templates/reset.tsx
+samva templates add templates/reset/email.html
 git add templates && git commit -m "feat: add password reset" && git push origin main
 samva templates publish --all
 ```
 
-`add` uses the entry's `defineTemplate` id as the template's handle; pass `--slug` and `--name` to
-choose others or to register an entry before the file exists. `publish --all` publishes every
-template in the project, reports each result, exits non-zero when any entry failed, and
-lists `defineTemplate` files under `templates/` or `emails/` that are not registered. Rerunning it after a partial failure is safe.
-After `git mv`, `samva templates move <old-path> <new-path>` points the template at the new file
-and keeps its id, handle, and publications.
+`add` uses the entry's local id as the template's handle (`reset-email` here, or what `sml.json`
+pins); pass `--slug` and `--name` to choose others. Samva registers email and WhatsApp entries, one
+language at a time. `publish --all` publishes every template in the project, reports each result,
+exits non-zero when any entry failed, and lists committed `email.html` and `whatsapp.html` files
+that are not registered. Rerunning it after a partial failure is safe. After `git mv`,
+`samva templates move <old-path> <new-path>` points the template at the new file and keeps its id,
+handle, and publications.
 
-Templates live in `templates/`, and `emails/` is also recognized; every authoring command scans
-whichever exist, and `--dir <dir>` scans only that one. A template is a `.tsx` file that
-default-exports `defineTemplate` with an input schema, declared fixtures, and an `email`, `sms`, or
-`whatsapp` body. The compiler reads the file without running it, so top-level code in a template
-does not execute. `check` type-checks the project, compiles every template, and renders every
-fixture through every channel the template declares; `build` writes those rendered fixtures, each
-template's input schema, and its compiled template. Modules without a template default export are
-helpers, and every template needs a unique id.
+A message is a directory under `templates/` (`emails/` is also recognized) holding `email.html`,
+`whatsapp.html`, or `sms.txt`, with its example inputs in `examples/*.json`; `email.hi.html` is the
+Hindi version of an email. Every authoring command scans whichever folders exist, and `--dir <dir>`
+scans only that one. An entry's id is its directory and channel (`templates/shipped/email.html` is
+`shipped-email`), and `sml.json` can pin another. The compiler reads the files and runs nothing.
+`check` compiles every message and renders every example; `build` writes those rendered examples,
+each template's input schema, and its compiled template.
 
-The JSON file written by `build` uses `schemaVersion: 4`. Its `result` is the `@samva/vite/build`
-result: `files[]`, one per template entry, each with `ok`, `diagnostics`, and a `template` carrying
-`template` (the id), `channels`, `source`, `inputSchema`, `compiled`, `fixtures[]` (each with its `email`
-subject, preheader, HTML and text, its `sms` text, or its `whatsapp` message), and `compatibility`
-findings. The former `preview.kind` `"email"` and `"structured"` shapes no longer exist. The CLI's
-stdout envelope remains version 1.
+A project with TSX templates fails `check`, `build`, `export`, and `publish`, which name each file
+and how to convert it. `render`, `snapshot`, and `dev` still show the messages already written in
+HTML and text. Convert the file, then `samva templates move templates/shipped.tsx
+templates/shipped/email.html` keeps the template's id, handle, and publications. See the
+[upgrade guide](https://samva.dev/docs/sml/authoring-tsx?utm_source=readme&utm_medium=cli).
+
+The JSON file written by `build` uses `schemaVersion: 5`. Its `result` is the `@samva/vite/build`
+result: `files[]`, one per entry, each with `id` (the path), `templateId`, `ok`, `diagnostics`, and a
+`template` carrying `channels`, `source`, `inputSchema`, `compiled`, `fixtures[]` (each with its
+`email` subject, preheader, HTML and text, its `sms` text, or its `whatsapp` message), and
+`compatibility` findings. The CLI's stdout envelope remains version 1.
 
 For imported email assets, pass their actual serving base to `check` or `build`, for example
 `samva templates build --out dist/templates.json --asset-base https://cdn.example.com/email`.
@@ -383,11 +388,10 @@ that snapshot with `brand-offline`. A changed live digest reports `brand-snapsho
 neither a live answer nor a snapshot, the command fails with `brand-unavailable`. Keep `.samva/`
 gitignored. Standalone `@samva/vite` callers configure a resolver themselves.
 
-`samva templates check` runs the project's TypeScript configuration, then uses the project's
-`@samva/vite/build` to compile every template, render every fixture, and report located findings
-plus email-client compatibility findings. It writes no files and exits non-zero on TypeScript,
-compile, fixture, or breaking compatibility errors. `--watch` reuses one compiler session across
-template, dependency, and theme changes. Human mode prints each observation; machine watch mode
+`samva templates check` uses the project's `@samva/vite/build` to compile every message, render
+every example, and report located findings plus email-client compatibility findings. It writes no
+files and exits non-zero on compile, example, or breaking compatibility errors. `--watch` reuses one
+compiler session across template, component, and theme changes. Human mode prints each observation; machine watch mode
 requires `--jsonl`. `--json` remains a bounded one-shot result. `SIGINT` and `SIGTERM` close the
 watcher and keep the CLI's documented interrupt exit codes.
 
@@ -396,14 +400,14 @@ has the same fields: `code`, `severity`, `message`, `file`, `line` and `column` 
 `range` (the located extent), `fix` (what to write instead) when the compiler has one, and `edit`
 (a machine-applicable change) when it offers one; `check` and `build` add `phase`, and a finding
 tied to one fixture names it in `fixture`. Human output prints
-`file:line:column severity code: message` and the fix beneath it. `check --json` also carries
+`file:line:column severity code: message` and the fix beneath it, and prints an upgrade recipe shared by several files once. `check --json` also carries
 `warnings[]` for compile warnings and `compatibility` for client findings.
 
-`samva templates render <template> --fixture <name>` renders one fixture of a local template
-through the project's `@samva/vite/render`. `<template>` is a template id or its `.tsx` path.
-`--channel email|sms|whatsapp` picks the body (default `email`), `--locale` and `--time-zone`
-set formatter locale and IANA zone, `--asset-base` and `--offline` behave as for `check`, and
-`--dir` narrows discovery. The default output is the subject, preheader, and plain-text body;
+`samva templates render <template> --fixture <name>` renders one example of a local template
+through the project's `@samva/vite/render`. `<template>` is a local id or an entry path.
+`--channel email|sms|whatsapp` picks the body (default: the entry's channel), `--locale` and `--time-zone`
+set formatter locale and IANA zone. Use `--asset-base` for imported email assets. Use `--offline` to
+read a cached brand. `--dir` narrows discovery. The default output is the subject, preheader, and plain-text body;
 `--format html` prints the HTML and `--format json` (or `--json`) prints
 `{ action: "templates.render", ok, template, fixture, subject, preheader?, html, text, diagnostics }`
 (an SMS render carries `channel` and `text`; a WhatsApp render carries `channel` and `message`).

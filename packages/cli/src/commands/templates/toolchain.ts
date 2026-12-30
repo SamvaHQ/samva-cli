@@ -10,9 +10,10 @@ import { ApiUrl, Org, Profile } from "../../lib/runtime";
 // Bun embeds the CLI-owned resolver in both JavaScript and native artifacts.
 // oxlint-disable-next-line import/default -- Bun's text loader imports the module source as a string, independently of its exports.
 import brandResolverSource from "./brand-resolver.ts" with { type: "text" };
+import { UPGRADE_GUIDE } from "./upgrade";
 
 /** The packages a template project installs so the CLI can load its pinned toolchain. */
-export const TOOLCHAIN_INSTALL = "npm install --save-dev @samva/markup @samva/vite vite";
+export const TOOLCHAIN_INSTALL = `npm install --save-dev @samva/markup@~${AUTHORING_MINOR}.0 @samva/vite@~${AUTHORING_MINOR}.0 vite@8`;
 
 const AUTHORING_PACKAGES = ["@samva/markup", "@samva/vite"] as const;
 
@@ -31,7 +32,7 @@ export const toolchainSkew = (
     if (version === undefined || minorOf(version) === AUTHORING_MINOR) continue;
     const behind = Number(minorOf(version).split(".")[1]) < Number(AUTHORING_MINOR.split(".")[1]);
     return behind
-      ? `${action}: this project has ${name} ${version}, but this CLI drives ${AUTHORING_MINOR}.x. Update the project with \`npm install --save-dev @samva/markup@~${AUTHORING_MINOR}.0 @samva/vite@~${AUTHORING_MINOR}.0\`.`
+      ? `${action}: this project has ${name} ${version}, but this CLI drives ${AUTHORING_MINOR}.x, which builds templates written in HTML and text. Update the project with \`${TOOLCHAIN_INSTALL}\`, then convert any TSX template: ${UPGRADE_GUIDE}.`
       : `${action}: this project has ${name} ${version}, which is newer than the ${AUTHORING_MINOR}.x this CLI drives. Update the CLI with \`npm install -g @samva/cli@latest\`.`;
   }
   return undefined;
@@ -165,7 +166,7 @@ options.authenticated = Boolean(brandEnv.SAMVA_API_KEY);
 options.editorAffordances = {
   publishingInstructions: {
     reason: "Test sends run against a published template on Samva. Commit and push this file, run samva templates publish --commit HEAD, then send it by its template ID.",
-    cta: { label: "How publishing works", href: "https://samva.dev/docs/sml/authoring-tsx" },
+    cta: { label: "How publishing works", href: "https://samva.dev/docs/sml/authoring-html" },
   },
   authenticatedLabel: "API key set",
   authenticatedTitle: "SAMVA_API_KEY is set — authenticated affordances are available.",

@@ -69,16 +69,15 @@ const waitForObservation = (
     child.once("close", onClose);
   });
 
-const template = (copy: string): string => `import { defineTemplate } from "@samva/markup";
-import { Email } from "@samva/markup/email";
-import { jsonSchema } from "@samva/markup/input-schema";
-export default defineTemplate({
-  id: "welcome",
-  schema: jsonSchema<{ name: string }>({type: "object", properties: {name: {type: "string"}}, required: ["name"], additionalProperties: false}),
-  fixtures: { default: { name: "Ada" } },
-  email: { subject: () => "Welcome", body: (input) => <Email><p>${copy}, {input.name}</p></Email> },
-});
+const template = (copy: string): string => `<!doctype html>
+<html lang="en">
+  <head><title>Welcome</title></head>
+  <body><p>${copy}, {{ name }}</p></body>
+</html>
 `;
+
+/** A placeholder holds one field, so this stops the compile at a place in the file. */
+const BROKEN = template("{{ name + 1 }}");
 
 /**
  * Human watch mode writes one line per observation and never closes on its own,
@@ -148,58 +147,35 @@ const readStdoutLines = (child: ChildProcess) => {
     });
 };
 
-/** A project the watcher can compile: one template, one tsconfig, one fixture. */
-const watchProject = async (copy: string): Promise<{ root: string; emails: string }> => {
+/** A project the watcher can compile: one message and one example. */
+const watchProject = async (copy: string): Promise<{ root: string; entry: string }> => {
   const root = await mkdtemp(join(CLI_ROOT, ".tmp-email-watch-"));
   roots.push(root);
-  const emails = join(root, "emails");
-  await mkdir(emails);
-  await writeFile(
-    join(root, "tsconfig.json"),
-    JSON.stringify({
-      compilerOptions: {
-        jsx: "react-jsx",
-        jsxImportSource: "@samva/markup/email",
-        skipLibCheck: true,
-        module: "Preserve",
-        moduleResolution: "Bundler",
-        noEmit: true,
-        strict: true,
-        target: "ESNext",
-      },
-      include: ["emails/**/*.tsx"],
-    }),
-  );
-  await writeFile(join(emails, "welcome.tsx"), template(copy));
-  return { root, emails };
+  const family = join(root, "emails", "welcome");
+  await mkdir(join(family, "examples"), { recursive: true });
+  await writeFile(join(family, "examples", "standard.json"), JSON.stringify({ name: "Ada" }));
+  const entry = join(family, "email.html");
+  await writeFile(entry, template(copy));
+  return { root, entry };
 };
 
 const startHumanWatch = (root: string): ChildProcess => {
-  const child = spawnCli(
-    ["templates", "check", "--watch", "--dir", "emails", "--tsconfig", "tsconfig.json"],
-    { cwd: root, configHome: join(root, "config") },
-  );
+  const child = spawnCli(["templates", "check", "--watch", "--dir", "emails"], {
+    cwd: root,
+    configHome: join(root, "config"),
+  });
   children.add(child);
   return child;
 };
 
 describe("templates check --watch", () => {
   it("streams bounded JSONL observations, recovers, and closes on SIGINT", async () => {
-    const { root, emails } = await watchProject("one");
+    const { root, entry } = await watchProject("one");
 
-    const child = spawnCli(
-      [
-        "templates",
-        "check",
-        "--watch",
-        "--jsonl",
-        "--dir",
-        "emails",
-        "--tsconfig",
-        "tsconfig.json",
-      ],
-      { cwd: root, configHome: join(root, "config") },
-    );
+    const child = spawnCli(["templates", "check", "--watch", "--jsonl", "--dir", "emails"], {
+      cwd: root,
+      configHome: join(root, "config"),
+    });
     children.add(child);
 
     const initial = await waitForObservation(child, (envelope) => envelope.data.observation === 1);
@@ -208,21 +184,23 @@ describe("templates check --watch", () => {
       command: "templates.check",
       data: {
         ok: true,
-        files: [{ id: "emails/welcome.tsx", template: "welcome", channels: ["email"] }],
+        files: [
+          { id: "emails/welcome/email.html", template: "welcome-email", channels: ["email"] },
+        ],
       },
     });
     expect(JSON.stringify(initial)).not.toContain("<!DOCTYPE html");
 
-    await writeFile(join(emails, "welcome.tsx"), "export default function Broken(:) {}\n");
+    await writeFile(entry, BROKEN);
     const invalid = await waitForObservation(
       child,
       (envelope) =>
         envelope.data.observation > initial.data.observation &&
-        envelope.data.problems.some((problem) => problem.phase === "typescript"),
+        envelope.data.problems.some((problem) => problem.code === "binding-syntax"),
     );
     expect(invalid.data.ok).toBe(false);
 
-    await writeFile(join(emails, "welcome.tsx"), template("two"));
+    await writeFile(entry, template("two"));
     const recovered = await waitForObservation(
       child,
       (envelope) => envelope.data.observation > invalid.data.observation && envelope.data.ok,
@@ -248,17 +226,17 @@ describe("templates check --watch without --jsonl", () => {
   });
 
   it("names the file and phase of the problem that broke a watched template", async () => {
-    const { root, emails } = await watchProject("one");
+    const { root, entry } = await watchProject("one");
     const child = startHumanWatch(root);
     const nextLine = readStdoutLines(child);
     await nextLine("the first clean observation", (line) => line.startsWith("\u2713 "));
 
-    await writeFile(join(emails, "welcome.tsx"), "export default function Broken(:) {}\n");
+    await writeFile(entry, BROKEN);
     const failure = await nextLine("a failed observation", (line) => line.startsWith("\u2717 "));
     const problem = await nextLine("the problem detail", (line) => line.startsWith("  "));
 
-    expect(failure).toContain("TypeScript check failed");
-    expect(problem).toContain("welcome.tsx");
-    expect(problem).toContain("error TS");
+    expect(failure).toContain("Template check failed");
+    expect(problem).toContain("emails/welcome/email.html:");
+    expect(problem).toContain("error binding-syntax");
   });
 });

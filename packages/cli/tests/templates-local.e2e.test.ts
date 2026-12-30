@@ -52,45 +52,30 @@ const PNG = Buffer.from(
   "base64",
 );
 
-const template = (withAsset: boolean) => `import { defineTemplate } from "@samva/markup";
-import { Email, Image } from "@samva/markup/email";
-import { jsonSchema } from "@samva/markup/input-schema";
-${withAsset ? 'import logo from "./logo.png";' : ""}
-export default defineTemplate({
-  id: "message",
-  schema: jsonSchema<{name: string}>({type: "object", properties: {name: {type: "string"}}, required: ["name"], additionalProperties: false}),
-  fixtures: { default: {name: "Ada"} },
-  email: {
-    subject: () => "Hello",
-    body: (input) => <Email>${withAsset ? '<Image src={logo} alt="Logo" width={28} height={28} />' : ""}<p className="text-primary">{input.name}</p></Email>,
-  },
-});
+const template = (withAsset: boolean) => `<!doctype html>
+<html lang="en">
+  <head><title>Hello</title></head>
+  <body>
+    ${withAsset ? '<img src="./logo.png" alt="Logo" width="28" height="28" />' : ""}
+    <p class="text-primary">{{ name }}</p>
+  </body>
+</html>
 `;
 
+/** One email in the project root its config names, published under the id `message`. */
 const project = async (options: { readonly asset?: boolean; readonly theme?: string } = {}) => {
   const root = await mkdtemp(join(CLI_ROOT, ".tmp-local-templates-"));
   roots.push(root);
-  await mkdir(join(root, "emails"));
-  await writeFile(join(root, "emails", "message.tsx"), template(options.asset === true));
-  if (options.asset === true) await writeFile(join(root, "emails", "logo.png"), PNG);
-  if (options.theme !== undefined) await writeFile(join(root, "theme.css"), options.theme);
+  const family = join(root, "emails", "message");
+  await mkdir(join(family, "examples"), { recursive: true });
+  await writeFile(join(family, "email.html"), template(options.asset === true));
+  await writeFile(join(family, "examples", "standard.json"), JSON.stringify({ name: "Ada" }));
   await writeFile(
-    join(root, "tsconfig.json"),
-    JSON.stringify({
-      compilerOptions: {
-        jsx: "react-jsx",
-        jsxImportSource: "@samva/markup/email",
-        module: "Preserve",
-        moduleResolution: "Bundler",
-        noEmit: true,
-        strict: true,
-        skipLibCheck: true,
-        target: "ESNext",
-        types: ["@samva/markup/samva-brand"],
-      },
-      include: ["emails/**/*.tsx"],
-    }),
+    join(root, "sml.json"),
+    JSON.stringify({ ids: { "emails/message/email.html": "message" } }),
   );
+  if (options.asset === true) await writeFile(join(family, "logo.png"), PNG);
+  if (options.theme !== undefined) await writeFile(join(root, "theme.css"), options.theme);
   return root;
 };
 
@@ -158,7 +143,7 @@ describe("templates snapshot with imported assets", () => {
         "snapshot",
         "message",
         "--fixture",
-        "default",
+        "standard",
         "--viewport",
         "mobile",
         "--scheme",
@@ -178,13 +163,55 @@ describe("templates snapshot with imported assets", () => {
     expect((await readFile(log, "utf8")).trim()).toBe("present");
   });
 
+  it("screenshots a converted message while another file is still TSX, and says so", async () => {
+    const root = await project();
+    await writeFile(
+      join(root, "emails", "welcome.tsx"),
+      'import { defineTemplate } from "@samva/markup";\nexport default defineTemplate({ id: "welcome" });\n',
+    );
+    const tools = await mkdtemp(join(tmpdir(), "samva-chrome-bin-"));
+    roots.push(tools);
+    const { executable } = await fakeChrome(tools, { assetLog: join(tools, "log") });
+
+    const snapped = await run(
+      root,
+      [
+        "snapshot",
+        "emails/message/email.html",
+        "--fixture",
+        "standard",
+        "--viewport",
+        "mobile",
+        "--scheme",
+        "light",
+        "--out",
+        join(root, "shots"),
+      ],
+      { SAMVA_CHROME: executable },
+    );
+    expect(snapped.code, snapped.stderr).toBe(0);
+    expect(snapped.stderr).toContain("emails/welcome.tsx");
+    expect(snapped.stderr).toContain("legacy-tsx-template");
+  });
+
+  it("refuses to screenshot an SMS message and names render", async () => {
+    const root = await project();
+    await writeFile(join(root, "emails", "message", "sms.txt"), "Hi {{ name }}");
+    for (const reference of ["emails/message/sms.txt", "message-sms"]) {
+      const refused = await run(root, ["snapshot", reference, "--fixture", "standard", "--json"]);
+      expect(refused.code, refused.stderr).toBe(2);
+      expect(JSON.parse(refused.stderr)).toMatchObject({ reason: "snapshot_email_only" });
+      expect(refused.stderr).toContain("samva templates render");
+    }
+  });
+
   it("refuses a relative --asset-base and says to omit it", async () => {
     const root = await project({ asset: true });
     const refused = await run(root, [
       "snapshot",
       "message",
       "--fixture",
-      "default",
+      "standard",
       "--asset-base",
       "./assets",
       "--json",
@@ -205,7 +232,7 @@ describe("a project on another authoring release line", () => {
       JSON.stringify({ name: "@samva/markup", version: "0.15.0", type: "module" }),
     );
   };
-  const upgrade = `npm install --save-dev @samva/markup@~${AUTHORING_MINOR}.0 @samva/vite@~${AUTHORING_MINOR}.0`;
+  const upgrade = `npm install --save-dev @samva/markup@~${AUTHORING_MINOR}.0 @samva/vite@~${AUTHORING_MINOR}.0 vite@8`;
 
   it("stops check and dev with the found version, the CLI's line, and the upgrade command", async () => {
     const root = await project();
@@ -218,6 +245,7 @@ describe("a project on another authoring release line", () => {
       expect(output).toContain("this project has @samva/markup 0.15.0");
       expect(output).toContain(`this CLI drives ${AUTHORING_MINOR}.x`);
       expect(output).toContain(upgrade);
+      expect(output).toContain("https://samva.dev/docs/sml/authoring-tsx");
       expect(output).not.toContain("TypeError");
     }
 
@@ -226,12 +254,12 @@ describe("a project on another authoring release line", () => {
     expect(checked.code, checked.stderr).toBe(0);
   });
 
-  it("registers an entry by its declared id without building the project", async () => {
+  it("registers an entry by its pinned id without building the project", async () => {
     const root = await project();
     await pinOldMarkup(root);
     const added = await run(root, [
       "add",
-      "emails/message.tsx",
+      "emails/message/email.html",
       "--project-id",
       "tproj_atndyz000z4n7jsh",
       "--dry-run",
@@ -239,7 +267,8 @@ describe("a project on another authoring release line", () => {
     ]);
     expect(added.code, added.stderr).toBe(0);
     expect(JSON.parse(added.stdout).data.request).toMatchObject({
-      entryPath: "emails/message.tsx",
+      entryPath: "emails/message/email.html",
+      channel: "email",
       slug: "message",
       name: "Message",
     });

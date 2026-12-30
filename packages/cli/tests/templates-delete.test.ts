@@ -19,7 +19,7 @@ const template = {
   channel: "email",
   namespaceId: null,
   shared: false,
-  entryPath: "templates/welcome.tsx",
+  entryPath: "templates/welcome/email.html",
   mailboxHistory: null,
   status: "draft",
   publishedAt: null,

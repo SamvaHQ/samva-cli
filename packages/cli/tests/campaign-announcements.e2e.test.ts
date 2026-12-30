@@ -31,6 +31,7 @@ const campaign = {
   policy: {},
   definition: { state: "editable", frozenAt: null },
   latestRun: null,
+  draftId: null,
   createdBy: null,
   createdAt: AT,
   updatedAt: AT,

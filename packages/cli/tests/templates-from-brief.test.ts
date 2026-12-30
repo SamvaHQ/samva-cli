@@ -14,7 +14,7 @@ const template = {
   namespaceId: null,
   shared: false,
   projectId: "tproj_1234567890abcdef",
-  entryPath: "templates/welcome.tsx",
+  entryPath: "templates/welcome/email.html",
   mailboxHistory: null,
   name: "Coffee welcome",
   slug: "coffee-welcome",

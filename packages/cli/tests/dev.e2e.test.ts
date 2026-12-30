@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "@effect/vitest";
+import { createClient } from "samva";
 
 import { runCli, spawnCli } from "./support/run-cli";
 
@@ -151,7 +152,7 @@ const server = Bun.serve({
 console.log(server.url.href);
 `;
 
-it("runs the published quickstart with only the URL and key changed", async () => {
+it("runs the published quickstart against an existing local mailbox", async () => {
   const dir = await mkdtemp(join(home, "quickstart-"));
   await mkdir(join(dir, "node_modules/@samva"), { recursive: true });
   await symlink(join(packagesDir, "sdk"), join(dir, "node_modules/samva"));
@@ -160,6 +161,7 @@ it("runs the published quickstart with only the URL and key changed", async () =
   await write("package.json", JSON.stringify({ type: "module" }));
 
   const samva = await startDev();
+  expect(new URL(samva.url).hostname).toBe("127.0.0.1");
   const env: Record<string, string> = {
     SAMVA_API_KEY: samva.apiKey,
     SAMVA_BASE_URL: samva.url,
@@ -184,16 +186,27 @@ it("runs the published quickstart with only the URL and key changed", async () =
     return stdout;
   };
 
-  // Step 3: a mailbox, then an email from it.
+  // The reader chooses an existing mailbox in the dashboard before running setup.ts.
+  const address = `hello@${samva.mailDomain}`;
+  const client = createClient({ apiKey: samva.apiKey, baseUrl: samva.url });
+  const mailbox = await client.mailboxes.create({
+    name: "Hello",
+    endpoint: { channel: "email", address },
+  });
   await write("setup.ts", adapted("setup.ts", baseUrl));
-  for (const [, name = "", value = ""] of (await run("setup.ts")).matchAll(
-    /export (\w+)="([^"]+)"/g,
-  )) {
-    env[name] = value;
-  }
-  expect(env["SAMVA_FROM"]).toBe(`hello@${samva.mailDomain}`);
+  expect((await run("setup.ts", mailbox.id)).trim()).toBe(`${mailbox.id} ${address}`);
+  env["SAMVA_MAILBOX_ID"] = mailbox.id;
+  env["SAMVA_FROM"] = address;
+  env["SEND_KEY"] = "quickstart-first-email";
+
+  // Steps 3 and 4: repeat the same keyed send and check the accepted message in a fresh process.
   await write("send.ts", adapted("send.ts", baseUrl));
-  const [sent] = /msg_\w+/.exec(await run("send.ts")) ?? [];
+  const firstSend = (await run("send.ts")).trim();
+  expect(firstSend).toMatch(/^Email accepted: msg_\w+$/);
+  const sent = firstSend.slice("Email accepted: ".length);
+  expect((await run("send.ts")).trim()).toBe(firstSend);
+  await write("status.ts", adapted("status.ts", baseUrl));
+  expect(await run("status.ts", sent)).toMatch(/^delivered\b/);
 
   // Step 5: a webhook endpoint on localhost, with the page's own route behind it.
   await write("route.ts", adapted("app/webhooks/samva/route.ts"));
@@ -217,8 +230,9 @@ await writeFile("secret", secret);`,
   });
   expect(reply.status).toBe(200);
   const logged: string = (await lines.next()).value;
-  expect(logged).toMatch(/^Received msg_\w+ in mbx_\w+ from ada@example\.com$/);
   const [received = ""] = /msg_\w+/.exec(logged) ?? [];
+  expect(received).toBeTruthy();
+  expect(logged).toBe(`Received ${received} in ${mailbox.id}`);
   await write("reply.ts", adapted("reply.ts", baseUrl));
   const first = await run("reply.ts", received);
   expect(first).toMatch(/^Reply \w+ mbxact_\w+/);
@@ -226,7 +240,7 @@ await writeFile("secret", secret);`,
   const second = await run("reply.ts", received);
   expect(/mbxact_\w+/.exec(second)?.[0]).toBe(/mbxact_\w+/.exec(first)?.[0]);
 
-  // Step 4: the page's status check.
+  // The simulated reply leaves the original message delivered.
   const message = await fetch(`${samva.url}/v1/messages/${sent}`, {
     headers: { "x-api-key": samva.apiKey },
   });

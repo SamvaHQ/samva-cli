@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
-import { basename, dirname, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -8,10 +8,7 @@ import {
   TEMPLATE_CATEGORY_VALUES,
   TEMPLATE_STATUS_VALUES,
 } from "@samva/core/shared/enums";
-import {
-  formatReportedDiagnostic,
-  type ReportedDiagnostic,
-} from "@samva/core/shared/template-diagnostics";
+import type { ReportedDiagnostic } from "@samva/core/shared/template-diagnostics";
 import type { BuildTemplatesResult, TemplateBuildSession } from "@samva/vite/build";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
@@ -56,22 +53,18 @@ import {
   type ToolchainEffect,
 } from "./templates/toolchain";
 import { typesCommand } from "./templates/types-command";
+import { formatFindings, LEGACY_FINDING, UPGRADE_GUIDE } from "./templates/upgrade";
 import { workspaceCommand } from "./templates/workspace";
 
 /**
  * `samva templates init/clone/dev/check/render/snapshot/build/publish` — the
- * local-repository authoring workflow for TSX templates. `init` and `clone` materialize
- * a canonical Git-backed project; `check` and `build` validate local TSX without
+ * local-repository authoring workflow for HTML and text templates. `init` and `clone`
+ * materialize a canonical Git-backed project; `check` and `build` validate it without
  * writing to the platform; `publish` publishes one exact, clean Git commit.
  *
  * Project metadata remains available through list/get/create/update/delete for
  * automation that needs it. Source history and publication are Git operations.
  */
-
-const tsconfigFlag = Flag.String("tsconfig").pipe(
-  Flag.withDescription("TypeScript project used to check authored templates"),
-  Flag.withDefault("tsconfig.json"),
-);
 
 const dryRunFlag = Flag.Boolean("dry-run").pipe(
   Flag.withDescription("Preview without changing remote state"),
@@ -141,101 +134,6 @@ const createProjectBuildSession = (dir: string | undefined, assetBase: string | 
     });
   });
 
-interface TypeScriptDiagnostic {
-  readonly file: string;
-  readonly code: string;
-  readonly message: string;
-  readonly line?: number | undefined;
-  readonly column?: number | undefined;
-}
-
-interface TypeScriptCheckResult {
-  readonly version: string;
-  readonly diagnostics: readonly TypeScriptDiagnostic[];
-}
-
-// `tsc --pretty false` prints `file(line,col): error TSnnnn: message`; global
-// diagnostics such as TS18003 omit the file prefix entirely.
-const TSC_DIAGNOSTIC_LINE = /^(?:(.*?)(?:\((\d+),(\d+)\))?: )?(?:error )?(TS\d+): (.*)$/;
-
-/**
- * `samva:brand` is a module the compiler generates, and an imported image or font is a module only
- * Vite's client declarations describe, so `tsc` knows both through ambient declarations a project
- * lists in its tsconfig. Without them it prints a bare "Cannot find module", which does not say
- * where the declaration lives.
- */
-const BRAND_MODULE_NOT_FOUND = /^Cannot find module 'samva:brand(?:\/[^']*)?'/;
-const ASSET_MODULE_NOT_FOUND = /^Cannot find module '[^']+\.(?:png|jpe?g|gif|webp|woff2)'/;
-
-const withTypesHint = (message: string, tsconfig: string): string => {
-  const types = BRAND_MODULE_NOT_FOUND.test(message)
-    ? "@samva/markup/samva-brand"
-    : ASSET_MODULE_NOT_FOUND.test(message)
-      ? "vite/client"
-      : undefined;
-  return types === undefined
-    ? message
-    : `${message} Add "${types}" to compilerOptions.types in ${basename(tsconfig)}.`;
-};
-
-/** Parses `tsc --pretty false` output; a line that is not a diagnostic is reported verbatim. */
-export const parseTypeScriptDiagnostics = (
-  output: string,
-  tsconfig: string,
-): ReadonlyArray<TypeScriptDiagnostic> =>
-  output
-    .split("\n")
-    .filter((line) => line.length > 0)
-    .map((line): TypeScriptDiagnostic => {
-      const match = TSC_DIAGNOSTIC_LINE.exec(line);
-      return match === null
-        ? { file: tsconfig, code: "TSC", message: line }
-        : {
-            file: match[1] ?? tsconfig,
-            code: match[4] ?? "TSC",
-            message: withTypesHint(match[5] ?? line, tsconfig),
-            ...(match[2] === undefined ? {} : { line: Number(match[2]) }),
-            ...(match[3] === undefined ? {} : { column: Number(match[3]) }),
-          };
-    });
-
-/** Runs the project's own TypeScript before evaluating any authored module. */
-const typecheckProject = (tsconfig: string): Effect.Effect<TypeScriptCheckResult, SamvaCliError> =>
-  Effect.tryPromise({
-    try: async () => {
-      const typescriptPackage = Bun.resolveSync("typescript/package.json", process.cwd());
-      const tsc = resolve(dirname(typescriptPackage), "bin/tsc");
-      const typescriptManifest = (await Bun.file(typescriptPackage).json()) as { version?: string };
-      const child = Bun.spawn(
-        ["node", tsc, "--noEmit", "--pretty", "false", "--project", resolve(tsconfig)],
-        { cwd: process.cwd(), stdout: "pipe", stderr: "pipe" },
-      );
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ]);
-      const output = `${stdout}${stderr}`.trim();
-      const diagnostics = parseTypeScriptDiagnostics(output, resolve(tsconfig));
-      if (exitCode !== 0 && diagnostics.length === 0) {
-        return Promise.reject(
-          new SamvaCliError({
-            message:
-              output ||
-              `Could not run TypeScript from this project. Install typescript and check ${tsconfig}.`,
-          }),
-        );
-      }
-      return { version: typescriptManifest.version ?? "unknown", diagnostics };
-    },
-    catch: (cause) =>
-      Schema.is(SamvaCliError)(cause)
-        ? cause
-        : new SamvaCliError({
-            message: `Could not type-check ${tsconfig} with this project's TypeScript installation: ${String(cause)}`,
-          }),
-  });
-
 const validateTemplatesDir = (dir: string): Effect.Effect<void, SamvaCliError> =>
   Effect.tryPromise({
     try: async () => {
@@ -260,23 +158,18 @@ const validateTemplatesDir = (dir: string): Effect.Effect<void, SamvaCliError> =
     },
   });
 
-type TemplateCheckPhase = "typescript" | "compile" | "compatibility" | "project" | "watch";
+type TemplateCheckPhase = "compile" | "compatibility" | "project" | "watch";
 
 /** A finding that fails a check or build: the reported diagnostic plus where it arose. */
 export interface TemplateCheckProblem extends ReportedDiagnostic {
   readonly phase: TemplateCheckPhase;
-  readonly provenance: "tsx";
 }
 
 const problemOf = (
   phase: TemplateCheckPhase,
   diagnostic: Parameters<typeof reportDiagnostic>[0],
   context: { readonly file: string; readonly fixture?: string | undefined },
-): TemplateCheckProblem => ({
-  ...reportDiagnostic(diagnostic, context),
-  phase,
-  provenance: "tsx",
-});
+): TemplateCheckProblem => ({ ...reportDiagnostic(diagnostic, context), phase });
 
 const compatibilityFindings = (
   result: BuildTemplatesResult,
@@ -322,19 +215,29 @@ export const isSuccessfulBuild = (result: BuildTemplatesResult): boolean =>
   result.files.length > 0 && result.ok && collectBuildProblems(result).length === 0;
 
 export interface TemplateBuildArtifact {
-  readonly schemaVersion: 4;
+  readonly schemaVersion: 5;
   readonly compilerVersion: string;
   readonly result: BuildTemplatesResult;
 }
 
 export const toTemplateBuildArtifact = (result: BuildTemplatesResult): TemplateBuildArtifact => ({
-  schemaVersion: 4,
+  schemaVersion: 5,
   compilerVersion: result.compilerVersion,
   result,
 });
 
-const NO_TEMPLATES = (dir: string | undefined): string =>
-  `No templates found in ${dir ?? "templates/ or emails/"}. A template is a .tsx file that default-exports defineTemplate with an input schema, fixtures, and an email, sms, or whatsapp body.`;
+/** Why a build compiled nothing, or `undefined` when its findings say something more useful. */
+const nothingToBuild = (
+  result: BuildTemplatesResult,
+  dir: string | undefined,
+): string | undefined => {
+  if (result.files.length > 0) return undefined;
+  if (result.diagnostics.some((diagnostic) => diagnostic.code === LEGACY_FINDING))
+    return `Nothing to build: the templates here are TSX, and Samva builds HTML and text. Convert them: ${UPGRADE_GUIDE}.`;
+  return result.diagnostics.every((diagnostic) => diagnostic.code === "no-template")
+    ? `No templates found in ${dir ?? "templates/ or emails/"}. A message is a directory with email.html, whatsapp.html or sms.txt, such as templates/welcome/email.html.`
+    : undefined;
+};
 
 // ── check ─────────────────────────────────────────────────────────────────────
 
@@ -347,68 +250,17 @@ interface TemplateCheckObservation {
 
 const observeTemplateCheck = (
   dir: string | undefined,
-  tsconfig: string,
   build: () => ToolchainEffect<BuildTemplatesResult>,
 ): ToolchainEffect<TemplateCheckObservation> =>
   Effect.gen(function* () {
-    const typecheck = yield* typecheckProject(tsconfig);
-    const typeProblems: readonly TemplateCheckProblem[] = typecheck.diagnostics.map(
-      (diagnostic) => ({
-        file: diagnostic.file,
-        phase: "typescript",
-        provenance: "tsx",
-        code: diagnostic.code,
-        severity: "error",
-        message: diagnostic.message,
-        line: diagnostic.line,
-        column: diagnostic.column,
-      }),
-    );
-    const typeFailure = (): TemplateCheckObservation => ({
-      ok: false,
-      message: `TypeScript check failed (${typeProblems.length} problem(s)).`,
-      problems: typeProblems,
-      payload: {
-        action: "templates.check",
-        ok: false,
-        phase: "typescript",
-        tsconfig,
-        typescriptVersion: typecheck.version,
-        problems: typeProblems,
-      },
-    });
-    // The compiler reads templates without running them, so it still reports on a project that
-    // fails the TypeScript check; its findings carry the fix or upgrade recipe a type error lacks.
-    // When the compiler cannot run there, the type errors are still the answer.
-    const attempted =
-      typeProblems.length > 0
-        ? yield* build().pipe(
-            Effect.asSome,
-            Effect.catchTag("SamvaCliError", () =>
-              Effect.succeed(Option.none<BuildTemplatesResult>()),
-            ),
-          )
-        : Option.some(yield* build());
-    if (Option.isNone(attempted)) return typeFailure();
-    const built = attempted.value;
-    const buildProblems = collectBuildProblems(built);
-    if (typeProblems.length > 0 && built.files.length === 0 && buildProblems.length === 0) {
-      return typeFailure();
-    }
-    const problems = [...typeProblems, ...buildProblems];
-    const ok = typeProblems.length === 0 && isSuccessfulBuild(built);
+    const built = yield* build();
+    const problems = collectBuildProblems(built);
+    const ok = isSuccessfulBuild(built);
     const compilerVersion = built.compilerVersion;
     const warnings = compatibilityFindings(built, "warning");
-    const failureMessage = (): string => {
-      if (typeProblems.length > 0) {
-        return `TypeScript check failed (${typeProblems.length} problem(s)); template check found ${problems.length - typeProblems.length} more.`;
-      }
-      if (built.files.length === 0) return NO_TEMPLATES(dir);
-      return `Template check failed (${problems.length} problem(s)).`;
-    };
     const message = ok
-      ? `TypeScript v${typecheck.version} · compiler ${compilerVersion} · ${built.files.length} template(s) compiled · ${warnings.length} compatibility warning(s)`
-      : failureMessage();
+      ? `compiler ${compilerVersion} · ${built.files.length} template(s) compiled · ${warnings.length} compatibility warning(s)`
+      : (nothingToBuild(built, dir) ?? `Template check failed (${problems.length} problem(s)).`);
     return {
       ok,
       message,
@@ -416,11 +268,9 @@ const observeTemplateCheck = (
       payload: {
         action: "templates.check",
         ok,
-        phase: ok ? "complete" : typeProblems.length > 0 ? "typescript" : "templates",
-        tsconfig,
-        typescriptVersion: typecheck.version,
+        phase: ok ? "complete" : "templates",
         compilerVersion,
-        buildSchemaVersion: 4,
+        buildSchemaVersion: 5,
         files: built.files,
         problems,
         warnings: compileWarnings(built),
@@ -435,7 +285,6 @@ const observeTemplateCheck = (
 
 const watchTemplateChecks = (
   dir: string | undefined,
-  tsconfig: string,
   assetBase: string | undefined,
 ): ToolchainEffect<void> =>
   Effect.acquireUseRelease(
@@ -450,12 +299,11 @@ const watchTemplateChecks = (
             new SamvaCliError({ message: `Could not rebuild templates: ${String(cause)}` }),
         });
       const observe = () =>
-        observeTemplateCheck(dir, tsconfig, build).pipe(
+        observeTemplateCheck(dir, build).pipe(
           Effect.catch((error) => {
             const problem: TemplateCheckProblem = {
               file: dir ?? ".",
               phase: "watch",
-              provenance: "tsx",
               code: "watch-rebuild-error",
               severity: "error",
               message: error.message,
@@ -503,8 +351,8 @@ const watchTemplateChecks = (
         return Effect.sync(() => {
           const status = observation.ok ? "✓" : "✗";
           process.stdout.write(`${status} ${observation.message}\n`);
-          for (const problem of observation.problems) {
-            process.stdout.write(`  ${formatReportedDiagnostic(problem)}\n`);
+          for (const line of formatFindings(observation.problems)) {
+            process.stdout.write(`  ${line}\n`);
           }
         });
       };
@@ -533,7 +381,6 @@ const watchTemplateChecks = (
 const check = Command.make("check", {
   dir: dirFlag,
   json: jsonFlag,
-  tsconfig: tsconfigFlag,
   assetBase: assetBaseFlag,
   watch: Flag.Boolean("watch").pipe(
     Flag.withDescription(
@@ -543,7 +390,7 @@ const check = Command.make("check", {
   ),
 }).pipe(
   Command.withDescription(
-    "Type-check and compile local TSX templates, render every fixture, and report located findings. With --json, each finding in problems carries code, severity, message, file, line and column, and, where the compiler has them, range, fix, a machine-applicable edit, and upgrade (how to migrate a template in a format the compiler rejects). A failed check exits 1 and still carries the result",
+    "Compile local HTML and text templates, render every example, and report located findings. With --json, each finding in problems carries code, severity, message, file, line and column, and, where the compiler has them, range, fix, a machine-applicable edit, and upgrade (how to convert a TSX template). A project that still defines a TSX template fails. A failed check exits 1 and still carries the result",
   ),
   Command.withExamples([
     {
@@ -559,10 +406,6 @@ const check = Command.make("check", {
       description: "Check imported assets against their actual HTTPS serving base",
     },
     {
-      command: "samva templates check --tsconfig tsconfig.templates.json",
-      description: "Use a dedicated TypeScript project",
-    },
-    {
       command: "samva templates check --watch",
       description: "Continuously check templates and dependencies",
     },
@@ -571,12 +414,11 @@ const check = Command.make("check", {
       description: "Stream one machine-readable result per observation",
     },
   ]),
-  Command.withHandler(({ dir, json, tsconfig, watch, assetBase }) =>
+  Command.withHandler(({ dir, json, watch, assetBase }) =>
     Effect.gen(function* () {
       const dirValue = Option.getOrUndefined(dir);
       if (dirValue !== undefined) yield* validateTemplatesDir(dirValue);
-      // Before TypeScript: a type-checked project hides a failed build, and on another release
-      // line the type errors are noise while the version is the answer.
+      // Before anything builds: on another release line the version is the answer.
       yield* requireCompatibleToolchain(
         `Could not check templates${dirValue === undefined ? "" : ` in ${dirValue}`}`,
       );
@@ -587,10 +429,10 @@ const check = Command.make("check", {
             message: "--watch uses --jsonl for machine output; --json remains one-shot.",
           });
         }
-        return yield* watchTemplateChecks(dirValue, tsconfig, Option.getOrUndefined(assetBase));
+        return yield* watchTemplateChecks(dirValue, Option.getOrUndefined(assetBase));
       }
 
-      const observation = yield* observeTemplateCheck(dirValue, tsconfig, () =>
+      const observation = yield* observeTemplateCheck(dirValue, () =>
         buildDir(dirValue, Option.getOrUndefined(assetBase)),
       );
       if (!observation.ok) {
@@ -602,8 +444,8 @@ const check = Command.make("check", {
             human: observation.message,
           });
         }
-        for (const problem of observation.problems) {
-          yield* Console.error(formatReportedDiagnostic(problem));
+        for (const line of formatFindings(observation.problems)) {
+          yield* Console.error(line);
         }
         return yield* new SamvaCliError({ message: observation.message });
       }
@@ -644,7 +486,7 @@ const build = Command.make("build", {
   ),
   json: jsonFlag,
 }).pipe(
-  Command.withDescription("Build local TSX templates into a reusable JSON artifact"),
+  Command.withDescription("Build local HTML and text templates into a reusable JSON artifact"),
   Command.withExamples([
     {
       command: "samva templates build --out dist/templates.json",
@@ -653,7 +495,7 @@ const build = Command.make("build", {
     {
       command:
         "samva templates build --out dist/templates.json --asset-base https://cdn.example.com/email",
-      description: "Build executable fixtures with their imported asset URLs",
+      description: "Resolve relative asset paths against the public URL",
     },
   ]),
   Command.withHandler(({ dir, out, json, assetBase }) =>
@@ -663,9 +505,8 @@ const build = Command.make("build", {
       const problems = collectBuildProblems(built);
       if (!isSuccessfulBuild(built)) {
         const message =
-          built.files.length === 0
-            ? NO_TEMPLATES(dirValue)
-            : `Template build failed (${problems.length} problem(s)).`;
+          nothingToBuild(built, dirValue) ??
+          `Template build failed (${problems.length} problem(s)).`;
         if (json) {
           return yield* new CliResultError({
             code: "template_build_failed",
@@ -678,8 +519,8 @@ const build = Command.make("build", {
             human: message,
           });
         }
-        for (const problem of problems) {
-          yield* Console.error(formatReportedDiagnostic(problem));
+        for (const line of formatFindings(problems)) {
+          yield* Console.error(line);
         }
         return yield* new SamvaCliError({ message });
       }
@@ -1106,7 +947,7 @@ const exportCommand = Command.make("export", {
   json: jsonFlag,
 }).pipe(
   Command.withDescription(
-    "Render every local template's fixtures to HTML, text, SMS, WhatsApp files, and assets",
+    "Render every local template's examples to HTML, text, SMS, WhatsApp files, and assets",
   ),
   Command.withExamples([
     {
@@ -1160,8 +1001,8 @@ const exportCommand = Command.make("export", {
             ] as const,
         ),
       ]);
-      for (const diagnostic of result.diagnostics) {
-        yield* Console.error(formatReportedDiagnostic(diagnostic));
+      for (const line of formatFindings(result.diagnostics)) {
+        yield* Console.error(line);
       }
     }),
   ),
@@ -1193,15 +1034,15 @@ export const templatesCommand = Command.make("templates").pipe(
     },
     {
       command: "samva templates check",
-      description: "Check local TSX templates without writing files",
+      description: "Check local templates without writing files",
     },
     {
-      command: "samva templates render welcome --fixture default",
-      description: "Print one fixture's subject, preheader and plain-text body",
+      command: "samva templates render templates/welcome/email.html --fixture standard",
+      description: "Print one example's subject, preheader and plain-text body",
     },
     {
-      command: "samva templates snapshot welcome --fixture default",
-      description: "Screenshot one fixture at desktop and mobile widths, light and dark",
+      command: "samva templates snapshot templates/welcome/email.html --fixture standard",
+      description: "Screenshot one example at desktop and mobile widths, light and dark",
     },
     {
       command: "samva templates publish --commit HEAD",
@@ -1209,7 +1050,7 @@ export const templatesCommand = Command.make("templates").pipe(
     },
     {
       command: "samva templates export --out dist/email",
-      description: "Render every template's fixtures to HTML, text, and assets",
+      description: "Render every template's examples to HTML, text, and assets",
     },
     {
       command: "samva templates types --out src/samva-templates.ts",

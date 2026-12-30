@@ -133,7 +133,7 @@ const patch = Command.make("patch", {
   Command.withExamples([
     {
       command:
-        "samva templates workspace patch $TEMPLATE_ID --revision 4 --set templates/welcome.tsx=./welcome.tsx --idempotency-key edit-1",
+        "samva templates workspace patch $TEMPLATE_ID --revision 4 --set templates/welcome/email.html=./email.html --idempotency-key edit-1",
       description: "Write one file, fenced to the revision you inspected",
     },
   ]),
@@ -205,7 +205,7 @@ const addAsset = Command.make("add-asset", {
     {
       command:
         "samva templates workspace add-asset $TEMPLATE_ID ./logo.png --revision 4 --idempotency-key logo-1",
-      description: "Add assets/logo.png; import it from the template, then save to commit it",
+      description: "Add assets/logo.png; reference it from the HTML, then save to commit it",
     },
     {
       command:
@@ -358,7 +358,9 @@ const publish = deriveOverride(
       Flag.withDescription("Saved commit to publish, from a `workspace save` receipt"),
     ),
     entry: Flag.String("entry").pipe(
-      Flag.withDescription("TSX entry path to publish, from `templates get`"),
+      Flag.withDescription(
+        "Entry path to publish, such as templates/welcome/email.html, from `templates get`",
+      ),
     ),
     projectId: Flag.String("project-id").pipe(
       Flag.withDescription("Project the commit belongs to, from `workspace open`"),
@@ -382,7 +384,7 @@ const publish = deriveOverride(
   Command.withExamples([
     {
       command:
-        "samva templates workspace publish $TEMPLATE_ID --revision 6 --commit 0a1b… --entry templates/welcome.tsx --project-id $PROJECT_ID",
+        "samva templates workspace publish $TEMPLATE_ID --revision 6 --commit 0a1b… --entry templates/welcome/email.html --project-id $PROJECT_ID",
       description:
         "Complete the workspace journey; `templates publish` is the Git-clone equivalent",
     },

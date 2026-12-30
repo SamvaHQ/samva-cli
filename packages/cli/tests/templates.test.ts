@@ -3,10 +3,10 @@ import type { BuildTemplatesResult } from "@samva/vite/build";
 
 import {
   collectBuildProblems,
-  parseTypeScriptDiagnostics,
   isSuccessfulBuild,
   toTemplateBuildArtifact,
 } from "../src/commands/templates";
+import { formatFindings } from "../src/commands/templates/upgrade";
 
 const diagnostic = (
   code: string,
@@ -18,15 +18,20 @@ const okTemplate = {
   template: "welcome",
   channels: ["email" as const],
   ok: true,
-  source: "templates/welcome.tsx",
+  source: "templates/welcome/email.html",
   inputSchema: {},
-  compiled: { sml: 1 as const, template: "welcome", schema: {} },
+  compiled: { sml: 2 as const, template: "welcome", schema: {} },
   fixtures: [],
   diagnostics: [],
   compatibility: [],
 };
 
-const okFile = { id: "templates/welcome.tsx", kind: "tsx" as const, ok: true, diagnostics: [] };
+const okFile = {
+  id: "templates/welcome/email.html",
+  kind: "html" as const,
+  ok: true,
+  diagnostics: [],
+};
 
 const result = (files: BuildTemplatesResult["files"], ok = true): BuildTemplatesResult => ({
   compilerVersion: "@samva/markup@0.1.0",
@@ -40,12 +45,14 @@ describe("isSuccessfulBuild", () => {
     const failed = result(
       [
         {
-          id: "templates/welcome.tsx",
-          kind: "tsx",
+          id: "templates/welcome/email.html",
+          kind: "html",
           ok: false,
           diagnostics: [
             diagnostic("invalid-template", "error", {
-              origins: [{ fileName: "templates/welcome.tsx", lineNumber: 5, columnNumber: 9 }],
+              origins: [
+                { fileName: "templates/welcome/email.html", lineNumber: 5, columnNumber: 9 },
+              ],
               fix: "Declare an id.",
             }),
           ],
@@ -56,9 +63,8 @@ describe("isSuccessfulBuild", () => {
     expect(isSuccessfulBuild(failed)).toBe(false);
     expect(collectBuildProblems(failed)).toEqual([
       expect.objectContaining({
-        file: "templates/welcome.tsx",
+        file: "templates/welcome/email.html",
         phase: "compile",
-        provenance: "tsx",
         severity: "error",
         code: "invalid-template",
         line: 5,
@@ -118,54 +124,29 @@ describe("toTemplateBuildArtifact", () => {
   it("versions the build payload without dropping its artifacts", () => {
     const built = result([{ ...okFile, template: okTemplate }]);
     expect(toTemplateBuildArtifact(built)).toEqual({
-      schemaVersion: 4,
+      schemaVersion: 5,
       compilerVersion: "@samva/markup@0.1.0",
       result: built,
     });
   });
 });
 
-describe("parseTypeScriptDiagnostics", () => {
-  it("maps tsc --pretty false lines to located diagnostics and keeps other lines verbatim", () => {
-    const output = [
-      "src/welcome.tsx(12,7): error TS2322: Type 'number' is not assignable to type 'string'.",
-      "error TS18003: No inputs were found in config file 'tsconfig.json'.",
-      "some unstructured line",
-    ].join("\n");
-
-    expect(parseTypeScriptDiagnostics(output, "/project/tsconfig.json")).toEqual([
-      {
-        file: "src/welcome.tsx",
-        code: "TS2322",
-        message: "Type 'number' is not assignable to type 'string'.",
-        line: 12,
-        column: 7,
-      },
-      {
-        file: "/project/tsconfig.json",
-        code: "TS18003",
-        message: "No inputs were found in config file 'tsconfig.json'.",
-      },
-      { file: "/project/tsconfig.json", code: "TSC", message: "some unstructured line" },
-    ]);
-    expect(parseTypeScriptDiagnostics("", "/project/tsconfig.json")).toEqual([]);
-  });
-
-  it("names the tsconfig entry that declares the samva:brand and image modules", () => {
-    const output = [
-      "templates/blocks/header.tsx(4,19): error TS2307: Cannot find module 'samva:brand/avaan' or its corresponding type declarations.",
-      "templates/blocks/footer.tsx(1,22): error TS2307: Cannot find module 'samva:brand' or its corresponding type declarations.",
-      "templates/blocks/header.tsx(3,18): error TS2307: Cannot find module '../assets/mark.png' or its corresponding type declarations.",
-      "templates/welcome.tsx(2,18): error TS2307: Cannot find module './missing' or its corresponding type declarations.",
-    ].join("\n");
-
+describe("formatFindings", () => {
+  it("prints each file's finding and the upgrade recipe they share once", () => {
+    const finding = (file: string) => ({
+      file,
+      line: 1,
+      column: 10,
+      code: "legacy-tsx-template",
+      severity: "error" as const,
+      message: `${file} is a TSX template.`,
+      upgrade: "Write email.html.",
+    });
     expect(
-      parseTypeScriptDiagnostics(output, "/project/tsconfig.json").map((entry) => entry.message),
+      formatFindings([finding("templates/reset.tsx"), finding("templates/welcome.tsx")]),
     ).toEqual([
-      `Cannot find module 'samva:brand/avaan' or its corresponding type declarations. Add "@samva/markup/samva-brand" to compilerOptions.types in tsconfig.json.`,
-      `Cannot find module 'samva:brand' or its corresponding type declarations. Add "@samva/markup/samva-brand" to compilerOptions.types in tsconfig.json.`,
-      `Cannot find module '../assets/mark.png' or its corresponding type declarations. Add "vite/client" to compilerOptions.types in tsconfig.json.`,
-      "Cannot find module './missing' or its corresponding type declarations.",
+      "templates/reset.tsx:1:10 error legacy-tsx-template: templates/reset.tsx is a TSX template.\n  Upgrade: Write email.html.",
+      "templates/welcome.tsx:1:10 error legacy-tsx-template: templates/welcome.tsx is a TSX template.",
     ]);
   });
 });

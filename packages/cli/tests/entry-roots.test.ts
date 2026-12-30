@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { TEMPLATE_ENTRY_ROOTS } from "@samva/core/templates/publication";
+import { TEMPLATE_ENTRY_ROOTS } from "@samva/core/templates/entry-path";
 
 import { ENTRY_ROOTS } from "../src/commands/templates/project";
 

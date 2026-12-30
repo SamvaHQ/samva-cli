@@ -1,7 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-import { formatReportedDiagnostic } from "@samva/core/shared/template-diagnostics";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -15,7 +14,9 @@ import { CliResultError, SamvaCliError } from "../../errors";
 import { jsonFlag, printJsonDocument } from "../../lib/output";
 import { reportDiagnostic } from "./diagnostics";
 import { assetBaseFlag, dirFlag, offlineFlag } from "./flags";
-import { type LocalRenderResult, renderLocal, type TemplateChannelName } from "./local-render";
+import { localChannel, refuseLegacyEntry } from "./local-entries";
+import { type LocalRenderResult, renderLocal } from "./local-render";
+import { formatFindings } from "./upgrade";
 
 type RenderFormat = "text" | "html" | "json";
 
@@ -54,12 +55,14 @@ const renderedBody = (result: LocalRenderResult & { readonly ok: true }, format:
 
 export const renderCommand = Command.make("render", {
   template: Argument.String("template").pipe(
-    Argument.withDescription("Template id, or the path of its .tsx entry"),
+    Argument.withDescription(
+      "Local template id, or the path of its entry, such as templates/welcome/email.html",
+    ),
   ),
-  fixture: Flag.String("fixture").pipe(Flag.withDescription("Fixture to render, such as team")),
+  fixture: Flag.String("fixture").pipe(Flag.withDescription("Example to render, such as standard")),
   channel: Flag.Literals("channel", ["email", "sms", "whatsapp"] as const).pipe(
-    Flag.withDescription("Channel to render"),
-    Flag.withDefault("email" as TemplateChannelName),
+    Flag.withDescription("Channel to render (default: the channel of the entry)"),
+    Flag.optional,
   ),
   dir: dirFlag,
   locale: Flag.String("locale").pipe(
@@ -87,20 +90,21 @@ export const renderCommand = Command.make("render", {
   Command.withDescription("Render one fixture of a local template and print the result"),
   Command.withExamples([
     {
-      command: "samva templates render welcome --fixture team",
+      command: "samva templates render templates/welcome/email.html --fixture team",
       description: "Print the subject, preheader and plain-text body",
     },
     {
-      command: "samva templates render welcome --fixture default --format html --out welcome.html",
+      command:
+        "samva templates render templates/welcome/email.html --fixture standard --format html --out welcome.html",
       description: "Write the rendered HTML to a file",
     },
     {
-      command: "samva templates render welcome --fixture default --json",
+      command: "samva templates render welcome-email --fixture standard --json",
       description: "Print the full result with located findings, fixes and edits",
     },
     {
-      command: "samva templates render order-shipped --fixture default --channel sms",
-      description: "Render the SMS body of a multi-channel template",
+      command: "samva templates render templates/shipped/sms.txt --fixture standard",
+      description: "Render an SMS message",
     },
   ]),
   Command.withHandler(
@@ -118,12 +122,16 @@ export const renderCommand = Command.make("render", {
       json,
     }) =>
       Effect.gen(function* () {
+        yield* refuseLegacyEntry(template);
         const machine = json || format === "json";
         const outPath = Option.map(out, (value) => resolve(value)).pipe(Option.getOrUndefined);
         const result = yield* renderLocal({
           template,
           fixture,
-          channel,
+          channel:
+            Option.getOrElse(channel, () => undefined) ??
+            (yield* localChannel(template)) ??
+            "email",
           dir: Option.getOrUndefined(dir),
           locale: Option.getOrUndefined(locale),
           timeZone: Option.getOrUndefined(timeZone),
@@ -140,10 +148,8 @@ export const renderCommand = Command.make("render", {
               human: message,
             });
           }
-          for (const diagnostic of result.diagnostics) {
-            yield* Console.error(
-              formatReportedDiagnostic(reportDiagnostic(diagnostic, { file: "." })),
-            );
+          for (const line of formatFindings(renderPayload(result, undefined).diagnostics)) {
+            yield* Console.error(line);
           }
           return yield* new SamvaCliError({ message });
         }
@@ -164,10 +170,8 @@ export const renderCommand = Command.make("render", {
         // `--format json` selects JSON as the render format without selecting a machine output mode,
         // so the payload is a JSON document in either case.
         if (machine) return yield* printJsonDocument(payload);
-        for (const diagnostic of result.diagnostics) {
-          yield* Console.error(
-            formatReportedDiagnostic(reportDiagnostic(diagnostic, { file: "." })),
-          );
+        for (const line of formatFindings(payload.diagnostics)) {
+          yield* Console.error(line);
         }
         if (outPath !== undefined) return yield* Console.log(`Wrote ${outPath}`);
         yield* Console.log(renderedBody(result, format));

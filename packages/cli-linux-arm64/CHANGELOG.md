@@ -1,3 +1,48 @@
+## @samva/cli-linux-arm64@0.64.0
+
+### Decide approval requests in the dashboard
+
+**Breaking change.** Approval requests are decided in the Samva dashboard and are no longer part of the public API.
+
+The SDK removes `approvalRequests`, `samva/effect/approval-requests` and the approval request types. The CLI removes the `samva approval-requests` commands. Delete any calls to them.
+
+### Convert TSX templates to HTML and text
+
+**Breaking change.** [Convert TSX projects](https://samva.dev/docs/sml/authoring-tsx) before rebuilding. Write `email.html`, `whatsapp.html` or `sms.txt`, then update each registered template’s `entryPath` and keep its ID.
+
+Remove `--tsconfig` from CLI scripts. `samva templates build` now writes `schemaVersion: 5`.
+
+In the SDK, read `publication.manifest.compiled?.version`. Older publications can omit it.
+
+Emails can now [validate every field in the sender’s schema](https://samva.dev/docs/sml/variables#schema), set their language per delivery and take colors and borders from the sender.
+
+### Find mailboxes by address and read threads in batches
+
+`mailboxes.listIdentities` finds accessible mailboxes by address or alias. `mailboxes.batchGetThreads` reads up to 10 threads without marking messages read. Inaccessible threads return `notFound` individually.
+
+Pass `includeCoverage` to `mailboxes.listOrganizationThreads` to see which mailboxes were searched or skipped. Folder counts now exclude Spam for API keys and connected agents.
+
+### Preview and restore a newsletter issue
+
+Use `newsletters.issues.versions` to find earlier saves and the versions used in sends, including cancelled runs. `version` reads the Markdown, `renderVersion` previews it with its original layout, and `restore` copies it back into the draft. Scheduled sends, other issues and shared styles stay unchanged. In the CLI, use `samva newsletters issues`.
+
+### Show default values in command help
+
+`--help` now prints the default for flags that have one. For example, `samva templates snapshot --help` shows that `--out` defaults to `.samva/snapshots`.
+
+### Write, test and review an email campaign before you send it
+
+`campaignDrafts` saves an email campaign while you write it, and `prepare` turns it into a campaign without sending.
+
+- `campaigns.preview` and `campaigns.sendTest` accept a draft.
+- `campaigns.reviewRun` returns the message, sender and count. Pass its `digest` to `campaigns.scheduleRun` as `reviewDigest`, and nothing is scheduled if something it covers has changed.
+- `campaigns.list` and `campaignDrafts.list` accept `search`.
+- In the CLI, use `samva campaign-drafts`.
+
+### Test a journey before you publish it
+
+Run `samva journeys simulate` or `journeys.simulate` with sample contacts to see which branches they take and why. The simulation saves nothing and contacts nobody. Use `contact.subscribed` to start a welcome journey when someone confirms a signup for a particular topic. Without another topic on the step or template, those emails follow the signup topic.
+
 ## @samva/cli-linux-arm64@0.63.1
 
 ### Recover a WhatsApp broadcast when scheduling fails

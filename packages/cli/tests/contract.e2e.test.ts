@@ -422,6 +422,7 @@ const startApi = (): Promise<{
       createdAt: "2026-07-01T00:00:00.000Z",
       updatedAt: "2026-07-01T00:00:00.000Z",
       series: zeroSeries,
+      draftId: null,
     };
     const run = {
       id: "crun_1234567890abcdefgh",
@@ -480,7 +481,7 @@ const startApi = (): Promise<{
       namespaceId: null,
       shared: false,
       projectId: "tproj_1234567890abcdef",
-      entryPath: "templates/welcome.tsx",
+      entryPath: "templates/welcome/email.html",
       mailboxHistory: null,
       name: "Welcome",
       slug: "welcome",

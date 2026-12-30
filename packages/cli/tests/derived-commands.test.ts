@@ -84,6 +84,165 @@ describe("derived CLI request contracts", () => {
     expect(cliState.requests.map(({ query }) => query.get("cursor"))).toEqual([null, cursor]);
   });
 
+  it("reads several threads in one request and prints each one's messages", async () => {
+    const first = "thread_aaaaaaaaaaaaaaaa";
+    const missing = "thread_bbbbbbbbbbbbbbbb";
+    const at = "2026-01-01T00:00:00.000Z";
+    const items = [
+      {
+        status: "found",
+        threadId: first,
+        thread: {
+          id: first,
+          folder: "inbox",
+          priority: "normal",
+          labels: [],
+          read: false,
+          starred: false,
+          snoozedUntil: null,
+          doneAt: null,
+          closedAt: null,
+          closedBy: null,
+          mailbox: { id: "mbx_aaaaaaaaaaaaaaaa", address: "help@example.com", kind: "shared" },
+          channel: "email",
+          subject: "Conference booking",
+          messageCount: 3,
+          hasDraft: false,
+          lastActivityAt: at,
+          pendingReply: { state: "approvalRequired" },
+        },
+        messages: ["Is Friday free?", "Größe L, 日本 🙂\nThanks"].map((text, index) => ({
+          id: `msg_${String(index).repeat(16)}`,
+          channel: "email",
+          direction: "inbound",
+          from: { address: "liam@example.com", displayName: "Liam" },
+          recipients: [{ kind: "to", address: "help@example.com" }],
+          subject: "Conference booking",
+          text,
+          textTruncated: false,
+          attachments: [],
+          occurredAt: at,
+        })),
+        earlierMessages: true,
+      },
+      { status: "notFound", threadId: missing },
+    ];
+    cliState.response = () => ({ status: 200, body: { items } });
+    const args = [
+      "mailboxes",
+      "batch-get-threads",
+      "--thread-id",
+      first,
+      "--thread-id",
+      missing,
+      "--messages",
+      "2",
+    ];
+
+    const json = await invoke([...args, "--json"]);
+    expect(json.code, json.stderr).toBe(0);
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      type: "result",
+      command: "mailboxes.batch-get-threads",
+    });
+    expect(JSON.parse(json.stdout).data).toEqual({ items });
+    const human = await invoke(args);
+    expect(human.code, human.stderr).toBe(0);
+    expect(human.stdout).toMatch(new RegExp(`found.*${first}`));
+    expect(human.stdout).toMatch(new RegExp(`notFound.*${missing}`));
+
+    expect(cliState.requests).toHaveLength(2);
+    for (const { method, path, query } of cliState.requests) {
+      expect([method, path]).toEqual(["GET", "/v1/mailboxes/threads/batch"]);
+      expect([...query]).toEqual([
+        ["threadId", first],
+        ["threadId", missing],
+        ["messages", "2"],
+      ]);
+    }
+  });
+
+  it("refuses a batch read with no thread, too many, or too many messages before sending", async () => {
+    const thread = ["--thread-id", "thread_aaaaaaaaaaaaaaaa"];
+    for (const [flags, field] of [
+      [[], "threadId"],
+      [Array.from({ length: 11 }, () => thread).flat(), "threadId"],
+      [[...thread, "--messages", "11"], "messages"],
+    ] as const) {
+      const result = await invoke(["mailboxes", "batch-get-threads", ...flags, "--json"]);
+      expect(result.code).toBe(2);
+      expect(JSON.parse(result.stderr)).toMatchObject({
+        reason: "invalid_operation_input",
+        message: expect.stringContaining(field),
+      });
+    }
+    expect(cliState.requests).toEqual([]);
+  });
+
+  it("finds mailboxes by several exact addresses across pages", async () => {
+    const cursor = Buffer.from(
+      JSON.stringify({ at: "2026-01-01T00:00:00.000000Z", id: "anchor" }),
+    ).toString("base64url");
+    const identity = {
+      id: "mbx_aaaaaaaaaaaaaaaa",
+      kind: "shared",
+      owner: null,
+      namespaceId: null,
+      slug: "help",
+      name: "Help",
+      status: "active",
+      primaryAddress: "help@example.com",
+      sendingStatus: "ready",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      endpoints: [
+        {
+          id: "mbxep_aaaaaaaaaaaaaaaa",
+          channel: "email",
+          address: "help+vip@example.com",
+          displayName: null,
+          default: false,
+          source: "verifiedDomain",
+          domainId: null,
+          sendingStatus: "ready",
+        },
+      ],
+      access: { read: true, organize: true, draft: true, send: false },
+    };
+    cliState.response = () => ({
+      status: 200,
+      body: { items: [identity], nextCursor: cliState.requests.length === 1 ? cursor : null },
+    });
+    const result = await invoke([
+      "mailboxes",
+      "list-identities",
+      "--address",
+      "help+vip@example.com",
+      "--address",
+      "+14155550100",
+      "--limit",
+      "1",
+      "--all",
+      "--jsonl",
+    ]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(
+      result.stdout
+        .trimEnd()
+        .split("\n")
+        .map((line) => JSON.parse(line).data),
+    ).toEqual([identity, identity]);
+    expect(cliState.requests.map(({ path }) => path)).toEqual([
+      "/v1/mailboxes/identities",
+      "/v1/mailboxes/identities",
+    ]);
+    // `+` must survive the URL: unescaped, it reads as a space and matches no address.
+    expect(cliState.requests.map(({ query }) => query.getAll("address"))).toEqual([
+      ["help+vip@example.com", "+14155550100"],
+      ["help+vip@example.com", "+14155550100"],
+    ]);
+    expect(cliState.requests.map(({ query }) => query.get("cursor"))).toEqual([null, cursor]);
+  });
+
   it("suppresses a nonempty derived list in quiet mode", async () => {
     cliState.response = () => ({
       status: 200,

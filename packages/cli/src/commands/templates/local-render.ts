@@ -14,8 +14,9 @@ import {
   runToolchain,
   type ToolchainEffect,
 } from "./toolchain";
+import { LEGACY_FINDING } from "./upgrade";
 
-export type TemplateChannelName = "email" | "sms" | "whatsapp";
+type TemplateChannelName = "email" | "sms" | "whatsapp";
 
 export interface LocalRenderInput {
   /** A template id, or the project-relative path of its entry. */
@@ -31,8 +32,7 @@ export interface LocalRenderInput {
 
 export type LocalRenderResult = RenderTemplateResult | RenderChannelResult;
 
-/** Render one fixture of one template through the project-installed `@samva/vite/render`. */
-export const renderLocal = (input: LocalRenderInput): ToolchainEffect<LocalRenderResult> =>
+const renderOnce = (input: LocalRenderInput): ToolchainEffect<LocalRenderResult> =>
   runToolchain<LocalRenderResult>({
     action: `Could not render ${input.template}`,
     options: {
@@ -50,6 +50,51 @@ export const renderLocal = (input: LocalRenderInput): ToolchainEffect<LocalRende
 ${brandResolverPrelude()} const { channel, ...rest } = options; const result = channel === "email" ? await renderTemplate(rest) : await renderChannel({ ...rest, channel }); process.stdout.write(JSON.stringify(result));`,
   });
 
+const finding = (code: string, message: string): ToolchainDiagnostic => ({
+  code,
+  severity: "error",
+  message,
+  origins: [],
+});
+
+/** Stands in for the origin the caller did not name. It is never served and never reported. */
+const UNSERVED_ASSET_BASE = "https://assets.invalid";
+
+/**
+ * Render one fixture of one template through the project-installed `@samva/vite/render`.
+ *
+ * With no asset base, every entry that imports an asset fails to compile with the same finding and
+ * its id goes missing. The render is asked again with a base that serves nothing, which tells an
+ * unknown name from a template that only lacks the base, and its HTML is discarded.
+ */
+export const renderLocal = (input: LocalRenderInput): ToolchainEffect<LocalRenderResult> =>
+  Effect.gen(function* () {
+    const result = yield* renderOnce(input);
+    if (
+      result.ok ||
+      input.assetBase !== undefined ||
+      !result.diagnostics.some(({ code }) => code === "invalid-asset-base")
+    )
+      return result;
+    const { ok, diagnostics } = yield* renderOnce({ ...input, assetBase: UNSERVED_ASSET_BASE });
+    if (!ok && diagnostics.some(({ code }) => code === "template-not-found"))
+      return { ok: false, diagnostics };
+    const preview =
+      input.channel === "email"
+        ? ` To preview it with the project's own files, run \`samva templates snapshot ${input.template} --fixture ${input.fixture}\`.`
+        : "";
+    return {
+      ok: false,
+      diagnostics: [
+        finding(
+          "missing-asset-base",
+          `${input.template} imports local assets, and a rendered message needs the HTTPS address that serves them.${preview}`,
+        ),
+        ...diagnostics,
+      ],
+    };
+  });
+
 /** The page a snapshot screenshots, or the findings that stopped it. */
 type SnapshotPage =
   | {
@@ -59,13 +104,6 @@ type SnapshotPage =
       readonly diagnostics: readonly ToolchainDiagnostic[];
     }
   | { readonly ok: false; readonly diagnostics: readonly ToolchainDiagnostic[] };
-
-const finding = (code: string, message: string): ToolchainDiagnostic => ({
-  code,
-  severity: "error",
-  message,
-  origins: [],
-});
 
 /**
  * Render one fixture to a page whose imported assets are the project's own files. Delivered
@@ -113,7 +151,12 @@ export const renderWithProjectAssets = (input: LocalRenderInput) =>
           ),
         ],
       } satisfies SnapshotPage;
-    if (diagnostics.some((diagnostic) => diagnostic.severity === "error"))
+    // A TSX template elsewhere in the project is reported, and this message is still shown.
+    if (
+      diagnostics.some(
+        (diagnostic) => diagnostic.severity === "error" && diagnostic.code !== LEGACY_FINDING,
+      )
+    )
       return { ok: false, diagnostics } satisfies SnapshotPage;
     const page = template.fixtures.find((candidate) => candidate.fixture === input.fixture)?.html;
     if (page === undefined)

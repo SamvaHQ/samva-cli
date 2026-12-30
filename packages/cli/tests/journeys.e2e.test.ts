@@ -22,6 +22,7 @@ const journey = {
   status: "draft",
   revision: "rev-1",
   draft: definition,
+  presentation: null,
   publishedVersion: null,
   publishedAt: null,
   createdAt: AT,

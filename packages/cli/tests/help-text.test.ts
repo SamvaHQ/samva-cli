@@ -46,7 +46,9 @@ describe("help text", () => {
     ).toEqual([]);
     expect(examples.filter((line) => /--at \d{4}-/.test(line))).toEqual([]);
     for (const action of ["render", "snapshot"]) {
-      expect(examples).toContain(`samva templates ${action} welcome --fixture team`);
+      expect(examples).toContain(
+        `samva templates ${action} templates/welcome/email.html --fixture team`,
+      );
     }
   });
 

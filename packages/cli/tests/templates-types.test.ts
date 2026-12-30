@@ -94,9 +94,42 @@ describe("template input types", () => {
     ).toEqual([
       {
         pointer: "#/properties/at",
-        message: "Only local #/$defs references are generated; found https://example.test/at.",
+        message:
+          "Only references to a schema in the same document are generated; found https://example.test/at.",
       },
     ]);
+  });
+
+  it("names a type after the place a full sender schema refers to", () => {
+    const place = {
+      type: "object",
+      properties: { city: { type: "string" } },
+      required: ["city"],
+      additionalProperties: false,
+    };
+    const rendered = schemaToTypeScript(
+      {
+        type: "object",
+        properties: {
+          billing: place,
+          shipping: { $ref: "#/properties/billing" },
+          pickup: { $ref: "#/$defs/pickup%20point" },
+          parent: { $ref: "#" },
+        },
+        required: ["billing", "shipping", "pickup"],
+        additionalProperties: false,
+        $defs: { "pickup point": place },
+      },
+      "Order",
+    );
+    expect(rendered.problems).toEqual([]);
+    expect(rendered.definitions.map(({ name }) => name)).toEqual([
+      "OrderInputPropertiesBilling",
+      "OrderPickupPoint",
+      "OrderInput",
+    ]);
+    expect(printed(rendered.type)).toContain("readonly shipping: OrderInputPropertiesBilling;");
+    expect(printed(rendered.type)).toContain("readonly parent?: OrderInput;");
   });
 
   it("parenthesizes the types that bind looser than an array or an intersection", () => {

@@ -1,6 +1,5 @@
 import { resolve } from "node:path";
 
-import { formatReportedDiagnostic } from "@samva/core/shared/template-diagnostics";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
@@ -14,6 +13,7 @@ import { CliResultError, CliUsageError, SamvaCliError } from "../../errors";
 import { jsonFlag, printJson } from "../../lib/output";
 import { reportDiagnostic } from "./diagnostics";
 import { dirFlag, offlineFlag } from "./flags";
+import { localChannel, refuseLegacyEntry } from "./local-entries";
 import { renderLocal, renderWithProjectAssets } from "./local-render";
 import {
   BROWSER_REMEDY,
@@ -24,6 +24,7 @@ import {
   VIEWPORTS,
   type ViewportName,
 } from "./snapshot-browser";
+import { formatFindings } from "./upgrade";
 
 /** Parse a comma-separated flag against its allowed names. */
 const parseChoices = <A extends string>(
@@ -48,9 +49,11 @@ const parseChoices = <A extends string>(
 
 export const snapshotCommand = Command.make("snapshot", {
   template: Argument.String("template").pipe(
-    Argument.withDescription("Template id, or the path of its .tsx entry"),
+    Argument.withDescription(
+      "Local template id, or the path of its email entry, such as templates/welcome/email.html",
+    ),
   ),
-  fixture: Flag.String("fixture").pipe(Flag.withDescription("Fixture to screenshot")),
+  fixture: Flag.String("fixture").pipe(Flag.withDescription("Example to screenshot")),
   dir: dirFlag,
   out: Flag.Directory("out").pipe(
     Flag.withDescription("Directory to write the PNGs into"),
@@ -82,12 +85,12 @@ export const snapshotCommand = Command.make("snapshot", {
   ),
   Command.withExamples([
     {
-      command: "samva templates snapshot welcome --fixture team",
+      command: "samva templates snapshot templates/welcome/email.html --fixture team",
       description: "Open a browser to capture four PNGs in .samva/snapshots",
     },
     {
       command:
-        "samva templates snapshot welcome --fixture default --viewport mobile --scheme dark --out shots",
+        "samva templates snapshot templates/welcome/email.html --fixture standard --viewport mobile --scheme dark --out shots",
       description: "One screenshot: mobile, dark",
     },
   ]),
@@ -95,6 +98,14 @@ export const snapshotCommand = Command.make("snapshot", {
     ({ template, fixture, dir, out, viewport, scheme, assetBase, offline, json }) =>
       Effect.scoped(
         Effect.gen(function* () {
+          yield* refuseLegacyEntry(template);
+          const channel = yield* localChannel(template);
+          if (channel !== undefined && channel !== "email") {
+            return yield* new CliUsageError({
+              code: "snapshot_email_only",
+              message: `${template} is ${channel === "sms" ? "an SMS" : "a WhatsApp"} message, and snapshot screenshots email. Run \`samva templates render ${template} --fixture ${fixture}\`.`,
+            });
+          }
           const viewports: readonly ViewportName[] = yield* parseChoices(
             "viewport",
             viewport,
@@ -126,11 +137,15 @@ export const snapshotCommand = Command.make("snapshot", {
                 human: message,
               });
             }
-            for (const diagnostic of diagnostics) {
-              yield* Console.error(formatReportedDiagnostic(diagnostic));
+            for (const line of formatFindings(diagnostics)) {
+              yield* Console.error(line);
             }
             return yield* new SamvaCliError({ message });
           }
+          // A rendered page can still carry findings, such as TSX templates left to convert.
+          const found = rendered.diagnostics.map((diagnostic) =>
+            reportDiagnostic(diagnostic, { file: "." }),
+          );
           const outDir = resolve(out);
           const shots = yield* Effect.promise(() =>
             takeSnapshots({
@@ -156,8 +171,10 @@ export const snapshotCommand = Command.make("snapshot", {
             browser: shots.browser,
             out: outDir,
             files: shots.files,
+            ...(found.length === 0 ? {} : { diagnostics: found }),
           };
           if (json) return yield* printJson(result);
+          for (const line of formatFindings(found)) yield* Console.error(line);
           for (const file of shots.files) yield* Console.log(file.path);
         }),
       ).pipe(json ? Effect.provideService(References.MinimumLogLevel, "None") : identity),

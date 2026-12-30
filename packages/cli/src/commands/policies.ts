@@ -17,7 +17,7 @@ const scope = {
   ),
   id: Argument.String("id").pipe(
     Argument.withDescription(
-      "The resource id. For a connection, use connectionId from an approval request",
+      "The resource id. For a connection, use connectionId from an approval receipt",
     ),
   ),
 };

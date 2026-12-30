@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { type AddressInfo, createServer } from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "@effect/vitest";
@@ -41,68 +41,101 @@ const run = (root: string, args: readonly string[], env: NodeJS.ProcessEnv = {},
     child.on("close", (code) => done({ code, stdout, stderr }));
   });
 
-const email = `import { defineTemplate } from "@samva/markup";
-import { Email } from "@samva/markup/email";
-import { jsonSchema } from "@samva/markup/input-schema";
-export default defineTemplate({
-  id: "people",
-  schema: jsonSchema<{people: Array<{name: string; active: boolean}>}>({
-    type: "object", properties: { people: {type: "array", items: {type: "object", properties: {name: {type: "string"}, active: {type: "boolean"}}, required: ["name", "active"], additionalProperties: false}}}, required: ["people"], additionalProperties: false,
+type Files = Readonly<Record<string, string>>;
+
+const example = (value: unknown) => JSON.stringify(value);
+
+/** A list email: `prepare.js` computes the subject's count and the rows it shows. */
+const people = ({
+  body = "",
+  name = "Ada",
+  other = [{ name: "Grace", active: true }] as unknown,
+} = {}): Files => ({
+  "message/email.html": `<!doctype html>
+<html lang="en">
+  <head>
+    <title>People: {{ view.count }}</title>
+    <meta name="preheader" content="Who is active" />
+  </head>
+  <body>
+    ${body}
+    <p data-each="person in view.active" data-key="person.name">{{ person.name }}</p>
+  </body>
+</html>
+`,
+  "message/prepare.js": `export function prepare(input) {
+  return { count: input.people.length, active: input.people.filter((person) => person.active) };
+}
+`,
+  "message/schema.json": JSON.stringify({
+    type: "object",
+    properties: {
+      people: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { name: { type: "string" }, active: { type: "boolean" } },
+          required: ["name", "active"],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ["people"],
+    additionalProperties: false,
   }),
-  fixtures: {
-    default: {people: [{name: "Ada", active: true}, {name: "Grace", active: false}]},
-    other: {people: [{name: "Grace", active: true}]},
-  },
-  email: {
-    subject: (input) => \`People: \${input.people.length}\`,
-    preheader: () => "Who is active",
-    body: (input) => <Email>{input.people.filter((person) => person.active).map((person) => <p>{person.name}</p>)}</Email>,
-  },
+  "message/examples/standard.json": example({
+    people: [
+      { name, active: true },
+      { name: "Grace", active: false },
+    ],
+  }),
+  "message/examples/other.json": example({ people: other }),
 });
+
+/** One message family with a file for each channel. */
+const alert: Files = {
+  "alert/email.html": `<!doctype html>
+<html lang="en">
+  <head><title>Your code</title></head>
+  <body><p>Code {{ code }}</p></body>
+</html>
+`,
+  "alert/sms.txt": "Your code is {{ code }}",
+  "alert/whatsapp.html": `<wa-template language="en_US" category="utility">
+  <wa-body>Order {{ code }} is ready.</wa-body>
+</wa-template>
+`,
+  "alert/whatsapp.review.json": example({ code: "123456" }),
+  "alert/examples/standard.json": example({ code: "123456" }),
+};
+
+const tsx = `import { defineTemplate } from "@samva/markup";
+export default defineTemplate({ id: "welcome" });
 `;
 
-const multiChannel = `import { defineTemplate } from "@samva/markup";
-import { Email } from "@samva/markup/email";
-import { jsonSchema } from "@samva/markup/input-schema";
-import { Sms } from "@samva/markup/sms";
-import { WhatsApp } from "@samva/markup/whatsapp";
-export default defineTemplate({
-  id: "alert",
-  schema: jsonSchema<{code: string}>({type: "object", properties: {code: {type: "string"}}, required: ["code"], additionalProperties: false}),
-  fixtures: { default: {code: "123456"} },
-  email: { subject: () => "Your code", body: (input) => <Email><p>Code {input.code}</p></Email> },
-  sms: (input) => <Sms category="transactional">Your code is {input.code}</Sms>,
-  whatsapp: (input) => (
-    <WhatsApp language="en_US" category="utility">
-      <WhatsApp.Body>Your code is {input.code}</WhatsApp.Body>
-    </WhatsApp>
-  ),
-});
-`;
+const write = async (root: string, files: Files) => {
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), content);
+  }
+};
 
-const project = async (source: string, dir = "emails") => {
+/** A project under `dir`; `sml.json` gives the list email the id `people`. */
+const project = async (files: Files = people(), dir = "emails") => {
   const root = await mkdtemp(join(CLI_ROOT, ".tmp-executable-build-"));
   roots.push(root);
-  await mkdir(join(root, dir));
-  await writeFile(join(root, dir, "message.tsx"), source);
-  await writeFile(
-    join(root, "tsconfig.json"),
-    JSON.stringify({
-      compilerOptions: {
-        jsx: "react-jsx",
-        jsxImportSource: "@samva/markup/email",
-        module: "Preserve",
-        moduleResolution: "Bundler",
-        noEmit: true,
-        strict: true,
-        skipLibCheck: true,
-        target: "ESNext",
-      },
-      include: [`${dir}/**/*.tsx`],
-    }),
+  await write(
+    root,
+    Object.fromEntries(Object.entries(files).map(([path, content]) => [`${dir}/${path}`, content])),
   );
+  if (files["message/email.html"] !== undefined)
+    await write(root, {
+      "sml.json": JSON.stringify({ ids: { [`${dir}/message/email.html`]: "people" } }),
+    });
   return root;
 };
+
+const brandedParagraph = '<p class="text-primary">Brand</p>';
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -142,7 +175,7 @@ describe("template authoring commands", () => {
     "pipes a large check result with %s without truncating its JSON envelope",
     async (mode) => {
       const name = "Ada".repeat(100_000);
-      const root = await project(email.replace("Ada", name));
+      const root = await project(people({ name }));
       const checked = await run(root, ["check", mode]);
       expect(checked.code, checked.stderr).toBe(0);
       expect(checked.stderr).toBe("");
@@ -159,7 +192,7 @@ describe("template authoring commands", () => {
   );
 
   it("prints the check, build, and render --out results to stdout when piped", async () => {
-    const root = await project(email);
+    const root = await project();
     const checked = await run(root, ["check"]);
     expect(checked.code, checked.stderr).toBe(0);
     expect(checked.stdout).toMatch(/\S/);
@@ -174,7 +207,7 @@ describe("template authoring commands", () => {
       "render",
       "people",
       "--fixture",
-      "default",
+      "standard",
       "--format",
       "html",
       "--out",
@@ -187,12 +220,7 @@ describe("template authoring commands", () => {
   });
 
   it("exports pages themed by the project's theme.css and its samva:brand import", async () => {
-    const root = await project(
-      email.replace(
-        "<Email>{input.people",
-        '<Email><p className="bg-card text-primary">Welcome</p>{input.people',
-      ),
-    );
+    const root = await project(people({ body: '<p class="bg-card text-primary">Welcome</p>' }));
     await writeFile(
       join(root, "theme.css"),
       '@import "samva:brand";\n\n@theme {\n  --color-card: #f5f5f4;\n}\n',
@@ -216,7 +244,7 @@ describe("template authoring commands", () => {
       expect(human.stdout).toContain("Out");
       expect(human.stdout).toContain("people");
       expect(human.stdout.trimStart().startsWith("{")).toBe(false);
-      const html = await readFile(join(root, "out/templates/people/default.html"), "utf8");
+      const html = await readFile(join(root, "out/templates/people/standard.html"), "utf8");
       expect(html).toContain("#f5f5f4");
       expect(html).toContain("#e11d48");
     } finally {
@@ -225,12 +253,7 @@ describe("template authoring commands", () => {
   });
 
   it("checks a brand through the CLI resolver using the project's environment", async () => {
-    const root = await project(
-      email.replace(
-        "<Email>{input.people",
-        '<Email><p className="text-primary">Brand</p>{input.people',
-      ),
-    );
+    const root = await project(people({ body: brandedParagraph }));
     await writeFile(join(root, "theme.css"), '@import "samva:brand";\n');
     const api = await startBrandApi();
     try {
@@ -252,12 +275,7 @@ describe("template authoring commands", () => {
   });
 
   it("embeds the resolver in the bundled CLI artifact", async () => {
-    const root = await project(
-      email.replace(
-        "<Email>{input.people",
-        '<Email><p className="text-primary">Brand</p>{input.people',
-      ),
-    );
+    const root = await project(people({ body: brandedParagraph }));
     await writeFile(join(root, "theme.css"), '@import "samva:brand";\n');
     const artifact = join(root, "cli.mjs");
     const bundled = await new Promise<number | null>((done, reject) => {
@@ -286,12 +304,7 @@ describe("template authoring commands", () => {
   });
 
   it("resolves the same Samva brand in a check watch session", async () => {
-    const root = await project(
-      email.replace(
-        "<Email>{input.people",
-        '<Email><p className="text-primary">Brand</p>{input.people',
-      ),
-    );
+    const root = await project(people({ body: brandedParagraph }));
     await writeFile(join(root, "theme.css"), '@import "samva:brand";\n');
     const api = await startBrandApi();
     const child = spawn(
@@ -340,12 +353,7 @@ describe("template authoring commands", () => {
   });
 
   it("serves a branded editor through templates dev", async () => {
-    const root = await project(
-      email.replace(
-        "<Email>{input.people",
-        '<Email><p className="text-primary">Brand</p>{input.people',
-      ),
-    );
+    const root = await project(people({ body: brandedParagraph }));
     await writeFile(join(root, "theme.css"), '@import "samva:brand";\n');
     const api = await startBrandApi();
     const child = spawn("bun", ["run", "--no-env-file", BIN, "templates", "dev", "--port", "0"], {
@@ -385,7 +393,7 @@ describe("template authoring commands", () => {
       expect(catalog.diagnostics).not.toContainEqual(
         expect.objectContaining({ severity: "error" }),
       );
-      const opened = await fetch(new URL("api/document?id=emails/message.tsx", url)).then(
+      const opened = await fetch(new URL("api/document?id=emails/message/email.html", url)).then(
         (response) => response.json(),
       );
       expect(JSON.stringify(opened)).toContain("#e11d48");
@@ -396,7 +404,7 @@ describe("template authoring commands", () => {
         authenticated: true,
         editorAffordances: {
           authenticatedLabel: "API key set",
-          publishingInstructions: { cta: { href: "https://samva.dev/docs/sml/authoring-tsx" } },
+          publishingInstructions: { cta: { href: "https://samva.dev/docs/sml/authoring-html" } },
         },
       });
     } finally {
@@ -407,7 +415,7 @@ describe("template authoring commands", () => {
   });
 
   it("checks real inputs and writes every fixture with its schema and compiled template", async () => {
-    const root = await project(email);
+    const root = await project();
     await writeFile(
       join(root, "emails/helper.tsx"),
       "export const Signature = () => <p>Helper only</p>;",
@@ -415,7 +423,7 @@ describe("template authoring commands", () => {
     const checked = await run(root, ["check", "--json"]);
     expect(checked.code, checked.stderr).toBe(0);
     const report = JSON.parse(checked.stdout);
-    expect(report.data).toMatchObject({ ok: true, buildSchemaVersion: 4 });
+    expect(report.data).toMatchObject({ ok: true, buildSchemaVersion: 5 });
     expect(report.data.files).toHaveLength(1);
     const built = await run(root, ["build", "--out", "dist/templates.json", "--json"]);
     expect(built.code, built.stderr).toBe(0);
@@ -424,13 +432,13 @@ describe("template authoring commands", () => {
       schemaVersion: number;
       result: BuildTemplatesResult;
     };
-    expect(artifact.schemaVersion).toBe(4);
+    expect(artifact.schemaVersion).toBe(5);
     const template = artifact.result.files[0]?.template;
     expect(template?.template).toBe("people");
     expect(template?.channels).toEqual(["email"]);
-    expect(template?.source).toBe("emails/message.tsx");
+    expect(template?.source).toBe("emails/message/email.html");
     expect(template?.inputSchema["required"]).toEqual(["people"]);
-    expect(template?.fixtures.map((fixture) => fixture.name)).toEqual(["default", "other"]);
+    expect(template?.fixtures.map((fixture) => fixture.name)).toEqual(["standard", "other"]);
     expect(template?.fixtures[0]?.email?.html).toContain("Ada");
     expect(template?.fixtures[0]?.email?.html).not.toContain("Grace");
     expect(template?.fixtures[1]?.email?.subject).toBe("People: 1");
@@ -439,38 +447,129 @@ describe("template authoring commands", () => {
   });
 
   it("builds templates/ when no directory is named", async () => {
-    const root = await project(email, "templates");
+    const root = await project(people(), "templates");
     const checked = await run(root, ["check", "--json"]);
     expect(checked.code, checked.stderr).toBe(0);
     expect(JSON.parse(checked.stdout).data.files[0]).toMatchObject({
-      id: "templates/message.tsx",
+      id: "templates/message/email.html",
       ok: true,
     });
   });
 
-  it("reports a defineEmail entry with its upgrade recipe", async () => {
-    const root = await project(email.replaceAll("defineTemplate", "defineEmail"));
+  it("reports a TSX-only project with its upgrade recipe", async () => {
+    const root = await project({ "welcome.tsx": tsx });
+    const upgrade = DIAGNOSTIC_CODES["legacy-tsx-template"].upgrade;
+    const checked = await run(root, ["check", "--json"]);
+    expect(checked.code).toBe(1);
+    const { data } = JSON.parse(checked.stdout);
+    expect(data.problems).toContainEqual(
+      expect.objectContaining({
+        code: "legacy-tsx-template",
+        severity: "error",
+        file: "emails/welcome.tsx",
+        upgrade,
+      }),
+    );
+    const text = await run(root, ["check"]);
+    expect(text.stderr).toContain("Nothing to build");
+    expect(text.stderr).toContain("https://samva.dev/docs/sml/authoring-tsx");
+    expect(text.stderr).toContain(`Upgrade: ${upgrade}`);
+    const built = await run(root, ["build", "--out", "output.json"]);
+    expect(built.code).toBe(1);
+    expect(built.stderr).toContain("emails/welcome.tsx");
+    await expect(access(join(root, "output.json"))).rejects.toThrow();
+    const rendered = await run(root, ["render", "emails/welcome.tsx", "--fixture", "standard"]);
+    expect(rendered.code).toBe(2);
+    expect(rendered.stderr).toContain("emails/welcome.tsx is a TSX template");
+  });
+
+  it("refuses a part-converted project, listing each TSX file, and still previews a message", async () => {
+    const root = await project({ ...people(), "welcome.tsx": tsx, "reset.tsx": tsx });
+    const checked = await run(root, ["check", "--json"]);
+    expect(checked.code).toBe(1);
+    const { data } = JSON.parse(checked.stdout);
+    expect(
+      data.problems.map((problem: { code: string; severity: string; file: string }) => [
+        problem.code,
+        problem.severity,
+        problem.file,
+      ]),
+    ).toEqual([
+      ["legacy-tsx-template", "error", "emails/reset.tsx"],
+      ["legacy-tsx-template", "error", "emails/welcome.tsx"],
+    ]);
+    const text = await run(root, ["check"]);
+    expect(text.stderr).toContain("emails/reset.tsx");
+    expect(text.stderr).toContain("emails/welcome.tsx");
+    // The files share one upgrade recipe.
+    expect(text.stderr.split("Upgrade: ")).toHaveLength(2);
+    const built = await run(root, ["build", "--out", "output.json", "--json"]);
+    expect(built.code).toBe(1);
+    await expect(access(join(root, "output.json"))).rejects.toThrow();
+    const exported = await run(root, ["export", "--out", "out", "--json"]);
+    expect(exported.code).toBe(1);
+    expect(exported.stdout + exported.stderr).toContain("legacy-tsx-template");
+    const rendered = await run(root, ["render", "people", "--fixture", "standard"]);
+    expect(rendered.code, rendered.stderr).toBe(0);
+    expect(rendered.stdout).toContain("Subject: People: 2");
+  });
+
+  it("does not take a React file that defines no template for a TSX template", async () => {
+    const root = await project({
+      ...people(),
+      "components/signature.tsx": "export const Signature = () => <p>Helper only</p>;\n",
+    });
+    const checked = await run(root, ["check", "--json"]);
+    expect(checked.code, checked.stderr).toBe(0);
+    expect(JSON.parse(checked.stdout).data.problems).toEqual([]);
+  });
+
+  it("builds a second language beside the first under its own id", async () => {
+    const files = people();
+    const root = await project({
+      ...files,
+      "message/email.hi.html": files["message/email.html"]!.replace(
+        'lang="en"',
+        'lang="hi"',
+      ).replace("People:", "लोग:"),
+    });
+    const built = await run(root, ["build", "--out", "output.json", "--json"]);
+    expect(built.code, built.stderr).toBe(0);
+    const artifact = JSON.parse(await readFile(join(root, "output.json"), "utf8"));
+    expect(
+      artifact.result.files.map((file: { id: string; templateId: string }) => [
+        file.id,
+        file.templateId,
+      ]),
+    ).toEqual([
+      ["emails/message/email.hi.html", "message-email-hi"],
+      ["emails/message/email.html", "people"],
+    ]);
+    const rendered = await run(root, ["render", "message-email-hi", "--fixture", "standard"]);
+    expect(rendered.code, rendered.stderr).toBe(0);
+    expect(rendered.stdout).toContain("Subject: लोग: 2");
+  });
+
+  it("refuses two messages that share an id", async () => {
+    const root = await project({ ...people(), ...alert });
+    await writeFile(
+      join(root, "sml.json"),
+      JSON.stringify({
+        ids: { "emails/message/email.html": "same", "emails/alert/email.html": "same" },
+      }),
+    );
     const checked = await run(root, ["check", "--json"]);
     expect(checked.code).toBe(1);
     expect(JSON.parse(checked.stdout).data.problems).toContainEqual(
       expect.objectContaining({
-        code: "legacy-definition",
-        upgrade: DIAGNOSTIC_CODES["legacy-definition"].upgrade,
+        code: "duplicate-template-id",
+        message: expect.stringContaining("emails/alert/email.html"),
       }),
-    );
-    const text = await run(root, ["check"]);
-    expect(text.stderr + text.stdout).toContain(
-      `Upgrade: ${DIAGNOSTIC_CODES["legacy-definition"].upgrade}`,
     );
   });
 
   it("reports an invalid non-default fixture and leaves no build artifact", async () => {
-    const root = await project(
-      email.replace(
-        'other: {people: [{name: "Grace", active: true}]}',
-        'other: {people: "invalid"}',
-      ),
-    );
+    const root = await project(people({ other: "invalid" }));
     const result = await run(root, ["build", "--out", "output.json", "--json"]);
     expect(result.code).toBe(1);
     const { data } = JSON.parse(result.stdout);
@@ -478,27 +577,19 @@ describe("template authoring commands", () => {
     expect(data.problems).toContainEqual(
       expect.objectContaining({
         code: "fixture-invalid",
-        provenance: "tsx",
         severity: "error",
         line: expect.any(Number),
-        fix: expect.stringContaining("fixture"),
-        message: expect.stringContaining('"other"'),
+        fix: expect.stringContaining("schema.json"),
+        message: expect.stringContaining("other"),
       }),
     );
     await expect(access(join(root, "output.json"))).rejects.toThrow();
   });
 
   it("requires the actual asset serving base and uses it in the rendered fixture", async () => {
-    const root = await project(
-      email
-        .replace(
-          "export default defineTemplate",
-          'import logo from "./logo.svg";\nexport default defineTemplate',
-        )
-        .replace("<Email>{input.people", '<Email><img src={logo} alt="Logo" />{input.people'),
-    );
+    const root = await project(people({ body: '<img src="./logo.svg" alt="Logo" />' }));
     await writeFile(
-      join(root, "emails/logo.svg"),
+      join(root, "emails/message/logo.svg"),
       '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" /></svg>',
     );
     const missing = await run(root, ["build", "--out", "output.json", "--json"]);
@@ -522,32 +613,86 @@ describe("template authoring commands", () => {
     );
   });
 
+  it("asks a render for the asset base once, and still names a template that is not there", async () => {
+    const root = await project(
+      people({ body: '<img src="./logo.svg" alt="Logo" /><img src="./mark.svg" alt="Mark" />' }),
+    );
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" /></svg>';
+    await write(root, { "emails/message/logo.svg": svg, "emails/message/mark.svg": svg });
+    const [byId, unknown] = await Promise.all([
+      run(root, ["render", "people", "--fixture", "standard", "--json"]),
+      run(root, ["render", "missing", "--fixture", "standard", "--json"]),
+    ]);
+    expect(byId.code).toBe(1);
+    expect(byId.stdout).not.toContain("assets.invalid");
+    const { diagnostics } = JSON.parse(byId.stdout).data;
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({
+      code: "missing-asset-base",
+      message: expect.stringContaining("samva templates snapshot people --fixture standard"),
+      fix: expect.stringContaining("--asset-base"),
+    });
+    expect(unknown.code).toBe(1);
+    expect(JSON.parse(unknown.stdout).data.diagnostics).toEqual([
+      expect.objectContaining({
+        code: "template-not-found",
+        message: expect.stringContaining("Known templates: people."),
+      }),
+    ]);
+  });
+
   it("builds SMS and WhatsApp bodies beside the email", async () => {
-    const root = await project(multiChannel);
+    const root = await project(alert);
     const built = await run(root, ["build", "--out", "output.json", "--json"]);
     expect(built.code, built.stderr).toBe(0);
     const artifact = JSON.parse(await readFile(join(root, "output.json"), "utf8"));
-    const template = artifact.result.files[0].template;
-    expect(template.channels).toEqual(["email", "sms", "whatsapp"]);
-    expect(template.fixtures[0].sms).toBe("Your code is 123456");
-    expect(template.fixtures[0].whatsapp.body).toBe("Your code is 123456");
+    const templates = artifact.result.files.map((file: { template: unknown }) => file.template);
+    expect(templates).toMatchObject([
+      { template: "alert-email", channels: ["email"] },
+      { template: "alert-sms", channels: ["sms"], fixtures: [{ sms: "Your code is 123456" }] },
+      {
+        template: "alert-whatsapp",
+        channels: ["whatsapp"],
+        fixtures: [{ whatsapp: { body: "Order 123456 is ready." } }],
+      },
+    ]);
   });
 
   it("renders one fixture as text, html, json, and per channel", async () => {
-    const root = await project(multiChannel);
-    const text = await run(root, ["render", "alert", "--fixture", "default"]);
+    const root = await project(alert);
+    const text = await run(root, ["render", "alert-email", "--fixture", "standard"]);
     expect(text.code, text.stderr).toBe(0);
     expect(text.stdout).toContain("Subject: Your code");
     expect(text.stdout).toContain("Code 123456");
-    const html = await run(root, ["render", "alert", "--fixture", "default", "--format", "html"]);
+    const html = await run(root, [
+      "render",
+      "alert-email",
+      "--fixture",
+      "standard",
+      "--format",
+      "html",
+    ]);
     expect(html.stdout).toContain("<html");
-    const sms = await run(root, ["render", "alert", "--fixture", "default", "--channel", "sms"]);
-    expect(sms.stdout.trim()).toBe("Your code is 123456");
+    // The entry or the id names the channel, so `--channel` is not needed.
+    for (const reference of ["emails/alert/sms.txt", "alert-sms"]) {
+      const sms = await run(root, ["render", reference, "--fixture", "standard"]);
+      expect(sms.stdout.trim(), sms.stderr).toBe("Your code is 123456");
+    }
+    const whatsapp = await run(root, [
+      "render",
+      "emails/alert/whatsapp.html",
+      "--fixture",
+      "standard",
+      "--channel",
+      "whatsapp",
+    ]);
+    expect(whatsapp.stdout.trim(), whatsapp.stderr).toBe("Order 123456 is ready.");
     const json = await run(root, [
       "render",
-      "alert",
+      "alert-email",
       "--fixture",
-      "default",
+      "standard",
       "--json",
       "--out",
       "out/alert.json",
@@ -556,7 +701,7 @@ describe("template authoring commands", () => {
     expect(JSON.parse(json.stdout).data).toMatchObject({
       action: "templates.render",
       ok: true,
-      template: "alert",
+      template: "alert-email",
       subject: "Your code",
       diagnostics: [],
     });
@@ -566,12 +711,12 @@ describe("template authoring commands", () => {
   });
 
   it("renders --format json as a JSON document, with and without --out", async () => {
-    const root = await project(multiChannel);
+    const root = await project(alert);
     const printed = await run(root, [
       "render",
-      "alert",
+      "alert-email",
       "--fixture",
-      "default",
+      "standard",
       "--format",
       "json",
     ]);
@@ -579,15 +724,15 @@ describe("template authoring commands", () => {
     expect(JSON.parse(printed.stdout)).toMatchObject({
       action: "templates.render",
       ok: true,
-      template: "alert",
+      template: "alert-email",
       subject: "Your code",
     });
 
     const written = await run(root, [
       "render",
-      "alert",
+      "alert-email",
       "--fixture",
-      "default",
+      "standard",
       "--format",
       "json",
       "--out",
@@ -600,26 +745,26 @@ describe("template authoring commands", () => {
     });
     expect(JSON.parse(await readFile(join(root, "out/format.json"), "utf8"))).toMatchObject({
       ok: true,
-      template: "alert",
+      template: "alert-email",
     });
   });
 
   it("lists the valid names when the template or fixture is unknown", async () => {
-    const root = await project(multiChannel);
-    const noTemplate = await run(root, ["render", "missing", "--fixture", "default"]);
+    const root = await project(alert);
+    const noTemplate = await run(root, ["render", "missing", "--fixture", "standard"]);
     expect(noTemplate.code).toBe(1);
     expect(noTemplate.stderr).toContain("template-not-found");
     expect(noTemplate.stderr).toContain("alert");
-    const noFixture = await run(root, ["render", "alert", "--fixture", "nope", "--json"]);
+    const noFixture = await run(root, ["render", "alert-email", "--fixture", "nope", "--json"]);
     expect(noFixture.code).toBe(1);
     const { data } = JSON.parse(noFixture.stdout);
     expect(data.ok).toBe(false);
     expect(data.diagnostics[0]).toMatchObject({ code: "unknown-fixture", severity: "error" });
-    expect(data.diagnostics[0].message).toContain("default");
+    expect(data.diagnostics[0].message).toContain("standard");
   });
 
   it("keeps init as a credential-free dry-run over the server starter request", async () => {
-    const root = await project(email);
+    const root = await project();
     const result = await run(root, [
       "init",
       "--name",
@@ -641,7 +786,7 @@ describe("template authoring commands", () => {
   });
 
   it("keys the generated idempotency key by starter so a changed starter is a new project", async () => {
-    const root = await project(email);
+    const root = await project();
     const key = async (starter: string | undefined) => {
       const result = await run(root, [
         "init",

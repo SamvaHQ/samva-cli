@@ -28,7 +28,7 @@ const TEMPLATE_ID = "tmpl_2eqcmea000000000";
 const READ_ONLY_ID = "tmpl_2eqcmeb000000000";
 const SOURCE_REFUSED_ID = "tmpl_2eqcmec000000000";
 const PROJECT_ID = "tproj_2eqcmea000000000";
-const ENTRY = "templates/welcome.tsx";
+const ENTRY = "templates/welcome/email.html";
 const HEAD = "a".repeat(40);
 const SAVED = "b".repeat(40);
 const DIGEST = "c".repeat(64);
@@ -116,7 +116,7 @@ const checkResult = () => ({
         {
           code: "sml/build-failed",
           severity: "error",
-          message: "Unexpected token in templates/welcome.tsx",
+          message: "Unexpected token in templates/welcome/email.html",
           origins: [],
         },
       ],
@@ -247,7 +247,9 @@ beforeAll(async () => {
                 {
                   instancePath: "0.0",
                   tag: "p",
-                  origins: [{ fileName: "welcome.tsx", lineNumber: 3, columnNumber: 5 }],
+                  origins: [
+                    { fileName: "templates/welcome/email.html", lineNumber: 3, columnNumber: 5 },
+                  ],
                   authored: true,
                   occurrence: 1,
                   occurrences: 1,
@@ -351,7 +353,7 @@ describe("samva templates workspace", () => {
       if (mode === "human") {
         expect(result.stderr).toContain("✗ Template source did not compile.");
         expect(result.stderr).toContain(
-          "templates/welcome.tsx:12:3 error unsupported-element: Use a supported email element.",
+          "templates/welcome/email.html:12:3 error unsupported-element: Use a supported email element.",
         );
         expect(result.stderr).toContain(
           "Try: Fix the template source at the listed diagnostics, then save again.",
@@ -400,8 +402,8 @@ describe("samva templates workspace", () => {
   });
 
   it("completes edit, check, fixture, save and publish against the shared operations", async () => {
-    const edited = join(workspace, "welcome.tsx");
-    await writeFile(edited, "export default function Welcome() { return <p>Ada</p> }");
+    const edited = join(workspace, "email.html");
+    await writeFile(edited, "<title>Welcome</title><p>Ada</p>");
 
     const opened = await runCli(["templates", "workspace", "open", TEMPLATE_ID, "--json"]);
     expect(opened.stderr).toBe("");
@@ -580,8 +582,8 @@ describe("samva templates workspace", () => {
   });
 
   it("returns the first answer to a repeated request rather than editing twice", async () => {
-    const edited = join(workspace, "repeat.tsx");
-    await writeFile(edited, "export default function Welcome() { return <p>Repeat</p> }");
+    const edited = join(workspace, "repeat.html");
+    await writeFile(edited, "<title>Welcome</title><p>Repeat</p>");
     const before = revision;
     const args = [
       "templates",
@@ -607,7 +609,34 @@ describe("samva templates workspace", () => {
 
   it("refuses every fenced operation at a revision the workspace has moved past", async () => {
     const stale = "1";
+    const before = { revision, source };
     for (const args of [
+      [
+        "templates",
+        "workspace",
+        "patch",
+        TEMPLATE_ID,
+        "--revision",
+        stale,
+        "--delete",
+        ENTRY,
+        "--idempotency-key",
+        `stale-patch-${Math.random()}`,
+      ],
+      [
+        "templates",
+        "workspace",
+        "publish",
+        TEMPLATE_ID,
+        "--revision",
+        stale,
+        "--commit",
+        SAVED,
+        "--entry",
+        ENTRY,
+        "--project-id",
+        PROJECT_ID,
+      ],
       ["templates", "workspace", "check", TEMPLATE_ID, "--revision", stale],
       ["templates", "workspace", "fixture", TEMPLATE_ID, "--revision", stale, "--name", "basic"],
       [
@@ -635,11 +664,13 @@ describe("samva templates workspace", () => {
         next: "Read the resource and resolve the conflict before retrying.",
       });
     }
+    // A refused write leaves the hosted work as it was.
+    expect({ revision, source }).toStrictEqual(before);
   });
 
   it("reports a source that does not build as findings, not as a failed call", async () => {
-    const broken = join(workspace, "broken.tsx");
-    await writeFile(broken, 'export default function Welcome() { return <a href="#broken" /> }');
+    const broken = join(workspace, "broken.html");
+    await writeFile(broken, '<title>Welcome</title><a href="#broken">');
     const patched = await runCli([
       "templates",
       "workspace",
