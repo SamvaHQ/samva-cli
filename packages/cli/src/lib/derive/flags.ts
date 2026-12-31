@@ -8,6 +8,8 @@ export const kebab = (name: string): string =>
 const fieldAliases: Readonly<Record<string, string>> = {
   namespaceId: "namespace",
   expectedRevision: "revision",
+  // `--dry-run` previews a request without sending it; this field asks the server to plan.
+  dryRun: "plan-only",
 };
 
 const membersOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.AST> =>

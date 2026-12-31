@@ -75,6 +75,8 @@ type EmailMessage = Extract<Message, { readonly channel: "email" }>;
 type Summary = Effect.Success<ReturnType<typeof Mailboxes.list.page>>["items"][number];
 type Action = Effect.Success<ReturnType<typeof Mailboxes.getAction>>;
 type Held = Effect.Success<ReturnType<typeof Mailboxes.discardSpamHeld>>;
+type FollowUp = Effect.Success<ReturnType<typeof Mailboxes.listFollowUps.page>>["items"][number];
+type FollowUpDetail = Effect.Success<ReturnType<typeof Mailboxes.getFollowUp>>;
 type Actor = {
   readonly kind: string;
   readonly id: string;
@@ -342,6 +344,93 @@ export const printAction = (data: Action) =>
       );
     if ("send" in data) yield* printReceipt(data.send);
   });
+export const PENDING_REPLY_LABELS = {
+  approvalRequired: "needs approval",
+  queued: "being sent",
+  uncertain: "check whether it was sent",
+} as const;
+
+const FOLLOW_UP_STATUS_LABELS = {
+  awaitingSend: "not confirmed as sent",
+  waiting: "waiting",
+  needsAttention: "needs attention",
+  closed: "closed",
+} as const;
+
+/** The deadline as the person said it, then the instant it names. */
+const deadline = ({ local, timeZone, at }: FollowUp["due"]) =>
+  `${local.replace("T", " ")} ${timeZone} (${at})`;
+
+const awaited = ({ from, match }: FollowUp["condition"]) =>
+  from.length > 1 ? `${match === "all" ? "all of" : "any of"} ${from.join(", ")}` : from.join("");
+
+const evidenceLine = ({ code, outcome, from, occurredAt }: FollowUpDetail["history"][number]) =>
+  stripMailControlCharacters(
+    `${occurredAt} ${code}${outcome === undefined ? "" : ` (${outcome})`}${from === null ? "" : ` from ${from}`}`,
+  );
+
+export const printFollowUp = (data: FollowUp) =>
+  Effect.gen(function* () {
+    const { condition } = data;
+    const decision = condition.type === "decision";
+    yield* Console.log(
+      stripMailControlCharacters(
+        `${decision ? "Decision" : "Reply"} from ${awaited(condition)}: ${
+          FOLLOW_UP_STATUS_LABELS[data.status]
+        }${data.reason === null ? "" : ` (${data.reason})`}`,
+      ),
+    );
+    yield* printFields([
+      ["ID", data.id],
+      [
+        "Question",
+        condition.question === undefined
+          ? undefined
+          : stripMailControlCharacters(condition.question),
+      ],
+      [
+        "Named by",
+        decision
+          ? stripMailControlCharacters(
+              [...(condition.references ?? []), condition.recipient].filter(Boolean).join(", "),
+            )
+          : undefined,
+      ],
+      ["Remind at", condition.remindAt],
+      [decision ? "Follows until" : "Due", deadline(data.due)],
+      ["Mailbox", data.mailboxId],
+      ["Message", data.source.messageId],
+      ["Thread", data.source.threadId],
+      ["Send action", data.source.messageId === null ? data.source.actionId : undefined],
+      ["Latest", data.latestEvidence === null ? undefined : evidenceLine(data.latestEvidence)],
+      [
+        "Latest thread",
+        data.latestEvidence?.threadId === data.source.threadId
+          ? undefined
+          : data.latestEvidence?.threadId,
+      ],
+      ["Checked through", data.coverage.through],
+      ["Coverage gap", data.coverage.gap],
+      ["Revision", data.revision],
+    ]);
+  });
+
+export const printFollowUpDetail = (data: FollowUpDetail) =>
+  Effect.gen(function* () {
+    yield* printFollowUp(data);
+    yield* printFields([
+      [
+        "Alerts",
+        data.alerts === "push"
+          ? "a push notification when it needs you"
+          : `${data.alerts}: no notification will reach you; the result shows in Samva Mail`,
+      ],
+    ]);
+    if (data.history.length === 0) return;
+    yield* Console.log("History:");
+    for (const entry of data.history) yield* Console.log(`  ${evidenceLine(entry)}`);
+  });
+
 export const printHeldMessage = (data: Held) =>
   Effect.gen(function* () {
     yield* Console.log(

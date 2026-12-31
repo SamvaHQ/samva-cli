@@ -279,7 +279,7 @@ export const apiErrorGuidance = (error: unknown): ApiErrorGuidance | undefined =
           ? `Pass --from ${String(addresses[0])}${addresses.length > 1 ? `, or another of: ${addresses.join(", ")}` : ""}; or run samva email senders set-default.`
           : Array.isArray(details.verifiedDomains) && details.verifiedDomains.length > 0
             ? `Pass --from with an address on ${details.verifiedDomains.join(", ")}, or add a sender there and run samva email senders set-default.`
-            : "Follow the next step in the message. samva org current shows the hosted mail domain, which needs no DNS setup.";
+            : "Follow the next step in the message. samva org current lists your Samva addresses, which need no DNS setup.";
       break;
     }
     case "CursorExpiredError":

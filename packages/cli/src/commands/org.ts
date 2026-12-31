@@ -24,6 +24,13 @@ import { orgAvatarCommand } from "./org-avatar";
 import { orgInviteCommand } from "./org-invite";
 import { usageCommand } from "./usage";
 
+const hostedAddressStatus = (entry: { readonly available: boolean; readonly sendable: boolean }) =>
+  entry.available
+    ? "available for a new mailbox"
+    : entry.sendable
+      ? "ready to send"
+      : "still being set up or paused";
+
 const list = Command.make("list", { json: jsonFlag }).pipe(
   Command.withDescription(
     "List the organizations you can access (multi-org under OAuth; single org under API key)",
@@ -177,7 +184,12 @@ const current = deriveOverride(
     render: ({ organization }, _input, context) =>
       printFields([
         ["Slug", organization.slug],
-        ["Hosted mail domain", organization.hostedMailDomain],
+        ...(organization.hostedAddresses.length === 0
+          ? [["Samva address", "none"] as const]
+          : organization.hostedAddresses.map(
+              (entry) =>
+                ["Samva address", `${entry.address} (${hostedAddressStatus(entry)})`] as const,
+            )),
         ["Organization source", context.orgSource],
       ]),
     mapOutput: ({ organization, credential }, _input, context) => ({
@@ -191,9 +203,9 @@ const current = deriveOverride(
     }),
   },
 ).pipe(
-  Command.withDescription("Show the active organization and its hosted mail domain"),
+  Command.withDescription("Show the active organization and its Samva addresses"),
   Command.withExamples([
-    { command: "samva org current", description: "Show the active org and hosted mail domain" },
+    { command: "samva org current", description: "Show the active org and its Samva addresses" },
     {
       command: "samva org current --json",
       description:

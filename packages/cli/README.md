@@ -27,14 +27,14 @@ beside its source.
 Examples use shell variables such as `$DOMAIN_ID`. Get each ID from the matching list or
 create result in your organization. Sample IDs illustrate the format only.
 
-Sign in, create a mailbox on a hosted address, send from it, and watch for the reply:
+Sign in, create a mailbox on your Samva address, send from it, and watch for the reply:
 
 ```sh
 samva login
 samva org use <slug>   # `samva org list` shows your organizations
-samva org current      # Read the hosted mail domain; it can differ from the slug
-# Example when the hosted mail domain is acme.samva.email:
-samva mailboxes create --address support@acme.samva.email --name Support
+samva org current      # Lists your Samva addresses; use the one marked available
+# Example when the available address is acme@samva.email:
+samva mailboxes create --address acme@samva.email --name Support
 samva mailboxes send mbx_... --to ada@example.com --subject "Hello" --text "Hello from Samva."
 samva mailboxes events mbx_...
 ```
@@ -42,8 +42,8 @@ samva mailboxes events mbx_...
 `org current` prints labelled fields. To capture only the slug in a script, use
 `org_slug=$(samva org current --json | jq -r .data.activeOrgSlug)`.
 
-`create` prints the mailbox ID the other commands take. `mailboxes create` takes a full address on
-the hosted domain that `org current` prints (a slug alone is not an address). `events` prints each received, sent, and
+`create` prints the mailbox ID the other commands take. `mailboxes create` takes one of the exact Samva
+addresses that `org current` lists, or a full address on a verified domain with receiving enabled. `events` prints each received, sent, and
 held message as a JSON line until you press Ctrl+C. See the
 [mailbox CLI guide](https://samva.dev/docs/mailboxes/cli?utm_source=readme&utm_medium=cli) for replies, approvals, and quarantine.
 
@@ -78,7 +78,7 @@ on `http://localhost`. A public URL receives the text too.
 
 ```sh
 samva dev                  # http://127.0.0.1:4747; prints the key and a client snippet
-samva dev --port 0 --json  # A free port; one line whose data holds url, apiKey, mailDomain, whatsAppNumber
+samva dev --port 0 --json  # A free port; one line whose data holds url, apiKey, hostedAddress, whatsAppNumber
 ```
 
 Set your client's `baseUrl` and `apiKey` to the printed values. The server answers email and WhatsApp
@@ -646,9 +646,9 @@ samva webhooks test "$ENDPOINT_ID" --data @payload.json --json
 ```
 
 `samva email doctor` reports resolved profile, API URL, auth source, organization access, the send
-review decision, whether the hosted mail domain can send, sendable domain and verified sender counts,
+review decision, whether a Samva address can send, sendable domain and verified sender counts,
 and domain-verification readback. `readyToSend` is true when a production send would be admitted and
-the hosted mail domain, a domain or a sender can carry it. It is read-only and does not inspect receiving configuration, check DNS itself, send an
+a Samva address, a domain or a sender can carry it. It is read-only and does not inspect receiving configuration, check DNS itself, send an
 email, or replay fixtures.
 Each check is `passed`, `failed`, or
 `unavailable`. A `failed` check carries the underlying error detail; `unavailable`, such as no

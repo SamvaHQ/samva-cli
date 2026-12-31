@@ -20,7 +20,7 @@ const quickstart = await readFile(
 interface Started {
   readonly url: string;
   readonly apiKey: string;
-  readonly mailDomain: string;
+  readonly hostedAddress: string;
   readonly whatsAppNumber: string;
 }
 
@@ -66,7 +66,7 @@ describe("samva dev", () => {
       data: {
         url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/),
         apiKey: "samva_sk_test_local",
-        mailDomain: "dev.samva.test",
+        hostedAddress: "samva-dev@mail.samva.test",
         whatsAppNumber: "+12025550100",
       },
     });
@@ -187,16 +187,15 @@ it("runs the published quickstart against an existing local mailbox", async () =
   };
 
   // The reader chooses an existing mailbox in the dashboard before running setup.ts.
-  const address = `hello@${samva.mailDomain}`;
   const client = createClient({ apiKey: samva.apiKey, baseUrl: samva.url });
   const mailbox = await client.mailboxes.create({
     name: "Hello",
-    endpoint: { channel: "email", address },
+    endpoint: { channel: "email", address: samva.hostedAddress },
   });
   await write("setup.ts", adapted("setup.ts", baseUrl));
-  expect((await run("setup.ts", mailbox.id)).trim()).toBe(`${mailbox.id} ${address}`);
+  expect((await run("setup.ts", mailbox.id)).trim()).toBe(`${mailbox.id} ${samva.hostedAddress}`);
   env["SAMVA_MAILBOX_ID"] = mailbox.id;
-  env["SAMVA_FROM"] = address;
+  env["SAMVA_FROM"] = samva.hostedAddress;
   env["SEND_KEY"] = "quickstart-first-email";
 
   // Steps 3 and 4: repeat the same keyed send and check the accepted message in a fresh process.

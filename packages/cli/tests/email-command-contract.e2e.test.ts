@@ -207,7 +207,13 @@ const startDoctorApi = (
     readonly breakOrg?: boolean | undefined;
     readonly domainPhase?: "ready" | "verifying" | "failed" | undefined;
     readonly review?: typeof rejectedReview | typeof approvedReview | undefined;
-    readonly hostedSendable?: boolean | undefined;
+    readonly hostedAddresses?:
+      | ReadonlyArray<{
+          address: string;
+          available: boolean;
+          sendable: boolean;
+        }>
+      | undefined;
   } = {},
 ): Promise<{ url: string; close: () => Promise<void> }> =>
   new Promise((resolve) => {
@@ -258,8 +264,7 @@ const startDoctorApi = (
               id: organization.id,
               slug: organization.slug,
               name: organization.name,
-              hostedMailDomain: "acme.samva.email",
-              hostedMailDomainSendable: options.hostedSendable ?? false,
+              hostedAddresses: options.hostedAddresses ?? [],
             },
             credential: {
               type: "apiKey",
@@ -480,12 +485,26 @@ describe("email doctor exit contract", () => {
   );
 
   it.each([
-    [true, "passed", "acme.samva.email can send"],
-    [false, "unavailable", "acme.samva.email cannot send yet. Create a mailbox address on it"],
+    ["sendable", [{ available: false, sendable: true }], "passed", "acme@samva.email can send"],
+    [
+      "available",
+      [{ available: true, sendable: false }],
+      "unavailable",
+      "samva mailboxes create --address acme@samva.email --name Support",
+    ],
+    [
+      "still being set up",
+      [{ available: false, sendable: false }],
+      "unavailable",
+      "acme@samva.email cannot send yet (still being set up or paused)",
+    ],
+    ["none", [], "unavailable", "samva email domains add --help"],
   ] as const)(
-    "counts the hosted mail domain towards readyToSend without a domain (sendable: %s)",
-    async (hostedSendable, status, detail) => {
-      const api = await startDoctorApi({ hostedSendable });
+    "counts only a sendable Samva address towards readyToSend (%s)",
+    async (_state, addresses, status, detail) => {
+      const api = await startDoctorApi({
+        hostedAddresses: addresses.map((entry) => ({ address: "acme@samva.email", ...entry })),
+      });
       try {
         const result = await runCli(["email", "doctor", "--json"], {
           env: { SAMVA_API_KEY: "samva_sk_test_x", SAMVA_API_URL: api.url },
@@ -497,8 +516,8 @@ describe("email doctor exit contract", () => {
             checks: ReadonlyArray<{ name: string; status: string; detail: string }>;
           };
         };
-        expect(data.readyToSend).toBe(hostedSendable);
-        const hosted = data.checks.find((check) => check.name === "Hosted mail domain");
+        expect(data.readyToSend).toBe(status === "passed");
+        const hosted = data.checks.find((check) => check.name === "Samva address");
         expect(hosted?.status).toBe(status);
         expect(hosted?.detail).toContain(detail);
       } finally {

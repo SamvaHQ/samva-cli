@@ -34,7 +34,15 @@ const server = createTestServer(async (request, response) => {
     return;
   }
   response.writeHead(200, { "content-type": "application/json" });
-  response.end(JSON.stringify({ id: "inv_1234567890123456", ...payload, status: "pending" }));
+  response.end(
+    JSON.stringify({
+      id: "inv_1234567890123456",
+      mailboxAddress: null,
+      namespaceId: null,
+      ...JSON.parse(body),
+      status: "pending",
+    }),
+  );
 });
 beforeAll(async () => {
   configHome = await mkdtemp(join(tmpdir(), "samva-org-invite-"));
@@ -64,6 +72,19 @@ describe("samva org invite", () => {
       { method: "POST", path: "/v1/organizations/members/invitations", body: payload },
     ]);
     expect(JSON.parse(result.stdout).data.namespaceId).toBe(namespaceId);
+  });
+
+  it("invites with only an email and a role", async () => {
+    const result = await run(["--role", "mail_user"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(requests).toEqual([
+      {
+        method: "POST",
+        path: "/v1/organizations/members/invitations",
+        body: { email: payload.email, role: "mail_user" },
+      },
+    ]);
+    expect(result.stdout).toMatch(/Personal mailbox\s+None/);
   });
 
   it("preserves a permission denial as a machine-readable error", async () => {

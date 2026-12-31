@@ -34,7 +34,7 @@ print belong in a file or secret store, never in logs or tool output; revoke a k
 `samva dev` runs a local Samva API on `127.0.0.1` without an account. It never delivers email or
 WhatsApp messages to recipients. Registered webhook URLs, including public URLs, receive message
 text. Use it to write and test an integration. `samva dev --port 0 --json` prints one record whose
-`data` holds `url`, `apiKey`, `mailDomain`, and `whatsAppNumber`, and runs until it is stopped; set
+`data` holds `url`, `apiKey`, `hostedAddress`, and `whatsAppNumber`, and runs until it is stopped; set
 the client's `baseUrl` and `apiKey` to those values. A `422` that says the local `samva dev` server
 does not support an operation is about the server, not your request.
 `POST /_samva/messages/<message-id>/reply` with `{"text":"..."}` answers a message as its recipient,
@@ -81,9 +81,12 @@ See the [service announcement guide](https://samva.dev/docs/channels/email/servi
 ## Mailboxes
 
 Commands that take ids put the mailbox id first, as in
-`endpoints update <mailbox-id> <endpoint-id>`. A mailbox address is a full address on the hosted
-domain `samva org current` prints (`organization.hostedMailDomain`), which can differ from the
-organization slug; a slug alone is never an address. `read` and `reply` also accept Samva Mail
+`endpoints update <mailbox-id> <endpoint-id>`. Run `samva org current --json` and find the
+entry with `available: true` in `data.organization.hostedAddresses`. Pass its exact `address` to
+`samva mailboxes create --address` for a shared mailbox. Wait for `sendingStatus` to be `ready`
+before sending. For more addresses or a personal mailbox, verify a domain and enable receiving.
+
+`read` and `reply` also accept Samva Mail
 thread links; the link selects its organization for that command, and an API key follows only
 links for its own organization.
 

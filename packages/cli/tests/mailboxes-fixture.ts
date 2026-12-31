@@ -25,8 +25,7 @@ const whoami = {
     id: "org_1234567890123456",
     slug: "acme",
     name: "Acme",
-    hostedMailDomain: "acme.samva.email",
-    hostedMailDomainSendable: true,
+    hostedAddresses: [{ address: "acme@samva.email", available: false, sendable: true }],
   },
   credential: {
     type: "user",
@@ -62,7 +61,7 @@ export const reviewRound = 2;
 export const endpoint = {
   id: "mbxep_1234567890123456",
   channel: "email",
-  address: "support@acme.samva.email",
+  address: "acme@samva.email",
   source: "samvaHosted",
   sendingStatus: "pending",
   domainId: null,
@@ -77,7 +76,7 @@ export const summary = {
   slug: "support",
   name: "Support",
   status: "active",
-  primaryAddress: "support@acme.samva.email",
+  primaryAddress: "acme@samva.email",
   sendingStatus: "pending",
   createdAt: date,
 };

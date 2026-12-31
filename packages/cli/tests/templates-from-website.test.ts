@@ -48,8 +48,7 @@ const whoami = {
     id: "org_3m8p2vqz6ty4bnkd",
     slug: "acme",
     name: "Acme",
-    hostedMailDomain: "acme.samva.email",
-    hostedMailDomainSendable: true,
+    hostedAddresses: [{ address: "acme@samva.email", available: false, sendable: true }],
   },
   credential: {
     type: "apiKey",

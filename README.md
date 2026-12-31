@@ -21,7 +21,7 @@ Each release also attaches a native executable for every platform above, as
 `samva-v<version>-<platform>.tar.gz`, with a `SHA256SUMS` file. To install one without npm:
 
 ```sh
-version=v0.63.0    # a release tag
+version=v0.64.0    # a release tag
 platform=linux-x64 # darwin-arm64, darwin-x64, linux-arm64, or linux-x64
 curl -fsSLO "https://github.com/SamvaHQ/samva-cli/releases/download/$version/samva-$version-$platform.tar.gz"
 curl -fsSLO "https://github.com/SamvaHQ/samva-cli/releases/download/$version/SHA256SUMS"

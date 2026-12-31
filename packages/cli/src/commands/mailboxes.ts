@@ -39,6 +39,7 @@ import {
 } from "../lib/mail-reference";
 import { mailboxApiError } from "../lib/mailbox-errors";
 import {
+  PENDING_REPLY_LABELS,
   printAction,
   printHeldMessage,
   printMailbox,
@@ -60,6 +61,13 @@ import { jsonFlag, printFields, printJson } from "../lib/output";
 import { previewMailboxDraft, saveMailboxDraft } from "./mailboxes-draft";
 import { mailboxesEventsCommand } from "./mailboxes-events";
 import { mailboxesFiltersCommand } from "./mailboxes-filters";
+import {
+  mailboxesFollowUpsCommand,
+  mailboxesWaitingCommand,
+  printSendFollowUp,
+  sendFollowUp,
+  sendFollowUpFlags,
+} from "./mailboxes-follow-ups";
 import { mailboxesImportCommand, mailboxesImportStatusCommand } from "./mailboxes-import";
 import { mailboxesReadCommand } from "./mailboxes-read";
 
@@ -251,7 +259,7 @@ const createFlags = {
   channel: channelFlag,
   address: Flag.String("address").pipe(
     Flag.withDescription(
-      "The mailbox's address: an email address such as support@acme.samva.email, or on whatsapp and sms a number you connected, in E.164 form such as +14155550123",
+      "The mailbox's address: your Samva address such as acme@samva.email or one on a verified domain such as support@acme.com, or on whatsapp and sms a number you connected, in E.164 form such as +14155550123",
     ),
   ),
   name: Flag.String("name").pipe(Flag.withDescription("Display name for the mailbox")),
@@ -336,7 +344,12 @@ const create = deriveOverride<
   Command.withDescription("Create a mailbox with one endpoint on a channel (email by default)"),
   Command.withExamples([
     {
-      command: "samva mailboxes create --address support@acme.samva.email --name Support",
+      command: "samva mailboxes create --address acme@samva.email --name Support",
+      description: "A mailbox on your Samva address (see samva org current)",
+    },
+    {
+      command: "samva mailboxes create --address support@acme.com --name Support",
+      description: "A mailbox on a verified domain with receiving enabled",
     },
     {
       command: "samva mailboxes create --channel whatsapp --address +14155550123 --name Concierge",
@@ -537,7 +550,7 @@ const endpointAddFlags = {
   channel: channelFlag,
   address: Flag.String("address").pipe(
     Flag.withDescription(
-      "The address to add: an email address such as billing@acme.samva.email, or on whatsapp and sms a number you connected, in E.164 form such as +14155550123",
+      "The address to add: your Samva address such as acme@samva.email or one on a verified domain such as billing@acme.com, or on whatsapp and sms a number you connected, in E.164 form such as +14155550123",
     ),
   ),
   displayName: Flag.String("display-name").pipe(
@@ -622,8 +635,7 @@ const endpointAdd = deriveOverride<
   Command.withDescription("Add an endpoint on a channel (email by default) to a mailbox"),
   Command.withExamples([
     {
-      command:
-        "samva mailboxes endpoints add mbx_1234567890123456 --address billing@acme.samva.email",
+      command: "samva mailboxes endpoints add mbx_1234567890123456 --address billing@acme.com",
     },
     {
       command:
@@ -1140,11 +1152,6 @@ const threads = deriveOverride("threads", threadsFlags, {
     { command: "samva mailboxes threads mbx_1234567890123456 --all --jsonl" },
   ]),
 );
-const PENDING_REPLY_LABELS = {
-  approvalRequired: "needs approval",
-  queued: "being sent",
-  uncertain: "check whether it was sent",
-} as const;
 const allThreadsFlags = {
   includeReplyEvidence: Flag.Boolean("include-reply-evidence").pipe(
     Flag.withDescription(
@@ -1385,6 +1392,17 @@ const checkDraftFlags = (
   return Effect.void;
 };
 
+/** A follow-up rides on an email that is being sent; a draft or a phone message carries none. */
+const checkFollowUpTarget = (asked: boolean, channel: Channel, draft: boolean) => {
+  if (asked && channel !== "email")
+    return Effect.fail(usage("follow_up_email_only", "--follow-up-* flags are for email."));
+  if (asked && draft)
+    return Effect.fail(
+      usage("follow_up_draft", "--follow-up-* flags apply when sending; a draft holds none."),
+    );
+  return Effect.void;
+};
+
 const send = Command.make("send", {
   mailbox: mailboxIdArgument,
   channel: channelFlag,
@@ -1397,6 +1415,7 @@ const send = Command.make("send", {
   bcc: Flag.String("bcc").pipe(Flag.atLeast(0)),
   ...bodyFlags,
   ...chatOnlyFlags,
+  ...sendFollowUpFlags,
   ...draftFlags,
   json: jsonFlag,
 }).pipe(
@@ -1439,9 +1458,12 @@ const send = Command.make("send", {
       draft,
       dryRun,
       json,
+      ...followUpFlags
     }) =>
       Effect.gen(function* () {
         yield* checkDraftFlags(draft, dryRun, idempotencyKey);
+        const followUp = yield* sendFollowUp(followUpFlags);
+        yield* checkFollowUpTarget(followUp !== undefined, channel, draft);
         const [first, ...rest] = to;
         if (first === undefined)
           return yield* new CliUsageError({
@@ -1501,7 +1523,7 @@ const send = Command.make("send", {
         }
         const client = yield* getClientProvider;
         const result = yield* Mailboxes.sendMessage(
-          { id: mailbox, ...payload },
+          { id: mailbox, ...payload, ...(followUp ? { personalFollowUp: followUp } : {}) },
           { idempotencyKey: Option.getOrUndefined(idempotencyKey) },
         ).pipe(
           client.provide,
@@ -1509,6 +1531,7 @@ const send = Command.make("send", {
         );
         if (json) return yield* printJson(result);
         yield* printReceipt(result);
+        if (followUp) yield* printSendFollowUp;
       }),
   ),
 );
@@ -1579,6 +1602,7 @@ const reply = Command.make("reply", {
   ...mailReferenceArguments,
   ...bodyFlags,
   ...chatOnlyFlags,
+  ...sendFollowUpFlags,
   ...draftFlags,
   all: Flag.Boolean("all").pipe(Flag.withDefault(false)),
   json: jsonFlag,
@@ -1615,9 +1639,12 @@ const reply = Command.make("reply", {
       draft,
       dryRun,
       json,
+      ...followUpFlags
     }) =>
       Effect.gen(function* () {
         yield* checkDraftFlags(draft, dryRun, idempotencyKey);
+        const followUp = yield* sendFollowUp(followUpFlags);
+        yield* checkFollowUpTarget(followUp !== undefined, "email", draft);
         const origins = yield* mailOrigins;
         const reference = yield* parseMailReference(
           linkOrMailbox,
@@ -1672,6 +1699,7 @@ const reply = Command.make("reply", {
               ? "email"
               : (replyTarget.channel ?? (yield* messageChannel(context, mailbox, messageId)));
         if (channel !== "email") {
+          yield* checkFollowUpTarget(followUp !== undefined, channel, false);
           if (all)
             return yield* usage(
               "mailbox_chat_all",
@@ -1694,6 +1722,7 @@ const reply = Command.make("reply", {
             id: mailbox,
             messageId,
             ...payload,
+            ...(followUp ? { personalFollowUp: followUp } : {}),
           },
           { idempotencyKey: Option.getOrUndefined(idempotencyKey) },
         ).pipe(
@@ -1702,6 +1731,7 @@ const reply = Command.make("reply", {
         );
         if (json) return yield* printJson(result);
         yield* printReceipt(result);
+        if (followUp) yield* printSendFollowUp;
       }),
   ),
 );
@@ -1846,6 +1876,8 @@ export const mailboxesCommand = Command.make("mailboxes").pipe(
         mailboxesReadCommand,
         allThreads,
         needsYou,
+        mailboxesWaitingCommand,
+        mailboxesFollowUpsCommand,
         threadUpdate,
         mailboxesEventsCommand,
         mailboxesFiltersCommand,

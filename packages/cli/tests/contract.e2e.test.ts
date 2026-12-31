@@ -261,8 +261,7 @@ const startDoctorApi = (): Promise<{
               id: "org_1234567890abcdefgh",
               slug: "acme",
               name: "Acme",
-              hostedMailDomain: "acme.samva.email",
-              hostedMailDomainSendable: false,
+              hostedAddresses: [{ address: "acme@samva.email", available: true, sendable: false }],
             },
             credential: {
               type: "apiKey",
@@ -537,8 +536,7 @@ const startApi = (): Promise<{
               id: "org_3m8p2vqz6ty4bnkd",
               slug: "key-org",
               name: "Key Org",
-              hostedMailDomain: "original-handle.samva.email",
-              hostedMailDomainSendable: true,
+              hostedAddresses: [{ address: "acme@samva.email", available: false, sendable: true }],
             },
             credential: {
               type: "apiKey",
@@ -1029,8 +1027,7 @@ describe("--json stdout purity", () => {
           id: "org_3m8p2vqz6ty4bnkd",
           slug: "key-org",
           name: "Key Org",
-          hostedMailDomain: "original-handle.samva.email",
-          hostedMailDomainSendable: true,
+          hostedAddresses: [{ address: "acme@samva.email", available: false, sendable: true }],
         },
         credential: { type: "apiKey", id: "key_1234567890abcdef", name: "ci" },
       });
@@ -1039,8 +1036,8 @@ describe("--json stdout purity", () => {
       });
       expect(human.code, human.stderr).toBe(0);
       expect(human.stdout).toContain("key-org");
-      expect(human.stdout).toContain("Hosted mail domain");
-      expect(human.stdout).toContain("original-handle.samva.email");
+      expect(human.stdout).toContain("Samva address");
+      expect(human.stdout).toContain("acme@samva.email (ready to send)");
       expect(api.requests.map((request) => request.path)).toEqual(["/v1/whoami", "/v1/whoami"]);
     } finally {
       await api.close();

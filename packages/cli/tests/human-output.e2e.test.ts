@@ -165,8 +165,7 @@ const routes: Record<string, unknown> = {
       id: "org_3m8p2vqz6ty4bnkd",
       slug: "acme",
       name: "Acme",
-      hostedMailDomain: "original-handle.samva.email",
-      hostedMailDomainSendable: true,
+      hostedAddresses: [{ address: "acme@samva.email", available: false, sendable: true }],
     },
     credential: {
       type: "apiKey",
@@ -297,7 +296,7 @@ describe("human output is formatted, not a bare JSON document", () => {
     [
       "org current under an API key",
       ["org", "current"],
-      ["acme", "Hosted mail domain", "original-handle.samva.email"],
+      ["acme", "Samva address", "acme@samva.email (ready to send)"],
     ],
     [
       "org usage",

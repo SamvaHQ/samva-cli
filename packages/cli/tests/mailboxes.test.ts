@@ -289,7 +289,7 @@ describe("mailbox command HTTP contracts", () => {
       body: {
         _tag: "SenderNotReadyError",
         message: "Sender is getting ready",
-        sender: "support@acme.samva.email",
+        sender: "acme@samva.email",
         retryAfterSeconds: 2,
       },
       status: 503,
@@ -300,7 +300,7 @@ describe("mailbox command HTTP contracts", () => {
       body: {
         _tag: "SenderNotReadyError",
         message: "Sender is getting ready",
-        sender: "support@acme.samva.email",
+        sender: "acme@samva.email",
       },
       status: 503,
       exit: 1,
@@ -763,7 +763,7 @@ describe("mailbox command HTTP contracts", () => {
         "add",
         mailboxId,
         "--address",
-        "billing@acme.samva.email",
+        "billing@acme.com",
         "--display-name",
         "Billing",
         "--json",
@@ -775,7 +775,7 @@ describe("mailbox command HTTP contracts", () => {
     assertRequest("POST", `/v1/mailboxes/${mailboxId}/endpoints`);
     expect(mailboxState.requests[0]?.body).toEqual({
       channel: "email",
-      address: "billing@acme.samva.email",
+      address: "billing@acme.com",
       displayName: "Billing",
     });
     expect(JSON.parse(result.stdout)).toEqual(mailbox);

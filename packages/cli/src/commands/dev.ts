@@ -17,15 +17,15 @@ const HOSTNAME = "127.0.0.1";
 interface Started {
   readonly url: string;
   readonly apiKey: string;
-  readonly mailDomain: string;
+  readonly hostedAddress: string;
   readonly whatsAppNumber: string;
 }
 
-const startText = ({ url, apiKey, mailDomain, whatsAppNumber }: Started) => `\
+const startText = ({ url, apiKey, hostedAddress, whatsAppNumber }: Started) => `\
 Local Samva server running at ${url}
 
   API key          ${apiKey}
-  Email domain     ${mailDomain}
+  Email address    ${hostedAddress}
   WhatsApp number  ${whatsAppNumber}
 
 Open ${url} in a browser to read what your code sends, answer it, and see its webhooks.
@@ -77,7 +77,7 @@ const serve = Effect.fnUntraced(function* (
         started({
           url,
           apiKey: Identity.API_KEY,
-          mailDomain: Identity.HOSTED_MAIL_DOMAIN,
+          hostedAddress: Identity.HOSTED_ADDRESS,
           whatsAppNumber: Identity.WHATSAPP_NUMBER,
         }),
       ),

@@ -1,3 +1,52 @@
+## @samva/cli-darwin-x64@0.65.0
+
+### Follow a decision across conversations
+
+Use a `decision` condition with `mailboxes.createFollowUp` to track a case across conversations. Samva’s AI reads only messages from the parties you name that identify the case. A decision or request for information triggers one alert with a link to the email. Receipts don’t trigger alerts. Tracking ends after 30 days unless you choose another date. The decision’s `outcome` remains in `history` after you close it.
+
+### Update the bundled email authoring tools
+
+The CLI bundles Samva Markup 0.28.0 for template builds and previews.
+
+### Duplicate a template and list its versions
+
+`templates.duplicate` or `samva templates duplicate` copies the published template and its dependencies into a new unpublished project. To copy a draft, pass `expectedRevision`. If the draft has changed, you’ll get `409`.
+
+Use `templates.listPublications` or `samva templates list-publications` to see what was published, newest first.
+
+### Publish and save only what you reviewed
+
+To avoid overwriting newer changes, pass `ifBrand` alongside `ifCurrentPublicationId` to `templates.publish`, `expected` to `brands.update`, and `expectedDefaultId` and `expectedDigest` to `brands.setDefault`. A mismatch returns `409`.
+
+### Track replies to sent email
+
+Use `mailboxes.createFollowUp` or `samva mailboxes follow-ups create` to set a private deadline. Samva keeps checking after you disconnect. Automatic replies don't count. A question asks for your attention. Pass `personalFollowUp` when sending, replying or scheduling a draft.
+
+Use `samva mailboxes follow-ups list`, `get` or `update` to manage follow-ups. See who owes a reply and what Samva checked with `mailboxes.listWaiting` or `samva mailboxes waiting --on me` or `--on them`.
+
+### Use your exact Samva address
+
+**Breaking.** Upgrade before calling Effect’s `Whoami.get()` or reading mailboxes in the CLI.
+
+`GET /v1/whoami` replaces `hostedMailDomain` and `hostedMailDomainSendable` with
+`organization.hostedAddresses`. Create a shared mailbox with an `available` address. Send when it is
+`sendable`. Your current address works until we move it. Mail isn't forwarded after that.
+
+`samva dev --json` replaces `mailDomain` with `hostedAddress`.
+
+`mailboxAddress` in the SDK and `--mailbox-address` in `samva org invite` are optional. The
+response's `mailboxAddress` is `null` when omitted.
+
+### Save a section and use it in other templates
+
+Use `templateSections.create` or `samva template-sections create` to save a draft element with its components, styles and images. `templateSections.insert` copies it beside an element in another draft in the same namespace. Preview changes with `dryRun` or the CLI’s `--plan-only`. Map any missing fields the preview lists or replace them with text. If you lose the response, retry with the same idempotency key. An existing insertion returns `replayed: true` without adding a second copy.
+
+Editing or deleting the original message leaves the saved section intact. Unstyled text inherits the destination’s styling. If Samva can’t preserve a required rule, it refuses the save and explains why.
+
+### Add images with a workspace edit
+
+`templates.patchWorkspace` takes `assets` beside `patches`, so text and the images it shows land in one revision. It only adds a file. To replace one, use `templates.putWorkspaceAsset`.
+
 ## @samva/cli-darwin-x64@0.64.0
 
 ### Decide approval requests in the dashboard

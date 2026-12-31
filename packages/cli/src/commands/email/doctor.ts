@@ -139,25 +139,51 @@ const senders = identityCount(
   Email.listSenders.page({ verificationStatus: "verified", isActive: true, limit: 1 }),
 );
 
-/** The included domain that sends without DNS setup, once an address on it is ready. */
-const hostedMailDomain = getClientProvider.pipe(
+type WhoamiResult = Effect.Success<ReturnType<typeof Whoami.get>>;
+
+/**
+ * What the caller's Samva addresses allow. Each is exact and needs no DNS setup: one that can send
+ * carries a send, and one no mailbox has yet can be put on a new mailbox.
+ */
+const hostedAddressCheck = ({ organization, credential }: WhoamiResult): DoctorCheck => {
+  const name = "Samva address";
+  const unavailable = (detail: string): DoctorCheck => ({ name, status: "unavailable", detail });
+  const addresses = organization.hostedAddresses;
+  const sendable = addresses.filter((entry) => entry.sendable).map((entry) => entry.address);
+  if (sendable.length > 0) {
+    return { name, status: "passed", detail: `${sendable.join(", ")} can send` };
+  }
+  const available = addresses.find((entry) => entry.available);
+  if (available) {
+    return unavailable(
+      `Create a mailbox with ${available.address}: samva mailboxes create --address ${available.address} --name Support`,
+    );
+  }
+  if (addresses.length > 0) {
+    const pending = addresses.map((entry) => entry.address).join(", ");
+    return unavailable(
+      `${pending} cannot send yet (still being set up or paused). Check with samva mailboxes list`,
+    );
+  }
+  const confined =
+    credential.type === "apiKey" &&
+    credential.access.mode === "restricted" &&
+    credential.access.namespaceId !== undefined;
+  return unavailable(
+    confined
+      ? "A key confined to a namespace has no Samva address. Use one of the namespace's domains"
+      : "None for this credential. Verify your own domain, starting with samva email domains add --help",
+  );
+};
+
+const hostedAddress = getClientProvider.pipe(
   Effect.flatMap((client) => client.provide(Whoami.get())),
-  Effect.map(({ organization, credential }): DoctorCheck => ({
-    name: "Hosted mail domain",
-    status: organization.hostedMailDomainSendable ? "passed" : "unavailable",
-    detail: organization.hostedMailDomainSendable
-      ? `${organization.hostedMailDomain} can send`
-      : credential.type === "apiKey" &&
-          credential.access.mode === "restricted" &&
-          credential.access.namespaceId !== undefined
-        ? "A key confined to a namespace cannot send from it"
-        : `${organization.hostedMailDomain} cannot send yet. Create a mailbox address on it with samva mailboxes create, or wait for an existing one to become ready.`,
-  })),
+  Effect.map(hostedAddressCheck),
   Effect.catch((error) =>
     Effect.succeed<DoctorCheck>({
-      name: "Hosted mail domain",
+      name: "Samva address",
       status: "failed",
-      detail: formatApiError("Hosted mail domain read failed", error),
+      detail: formatApiError("Samva address read failed", error),
     }),
   ),
 );
@@ -224,7 +250,7 @@ export const doctorCommand = Command.make("doctor", { json: jsonFlag }).pipe(
             reachability(context.apiUrl),
             orgAccess,
             sendReview,
-            hostedMailDomain,
+            hostedAddress,
             domains,
             senders,
             domainVerificationReadback,

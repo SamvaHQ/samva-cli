@@ -19,13 +19,14 @@ export const orgInviteCommand = deriveOverride(
     ),
     mailboxAddress: Flag.String("mailbox-address").pipe(
       Flag.withSchema(EmailAddressString),
-      Flag.withDescription("Personal mailbox address on a domain available to the member"),
+      Flag.withDescription(
+        "Also create a personal mailbox at this address when they accept. It needs a verified receiving domain, in the namespace or shared with it when --namespace is given, and mailbox allowance. Without it they join with no mailbox",
+      ),
+      Flag.optional,
     ),
     namespace: Flag.String("namespace").pipe(
       Flag.withSchema(NamespaceId),
-      Flag.withDescription(
-        "Restrict the member to this namespace (ns_...); --mailbox-address must then be on a verified receiving domain in the namespace or a shared organization domain, and with neither the invite fails with ValidationError",
-      ),
+      Flag.withDescription("Restrict the member to this namespace (ns_...)"),
       Flag.optional,
     ),
     dryRun: Flag.Boolean("dry-run").pipe(
@@ -38,7 +39,7 @@ export const orgInviteCommand = deriveOverride(
     mapInput: ({ email, role, mailboxAddress, namespace }) => ({
       email,
       role,
-      mailboxAddress,
+      mailboxAddress: Option.getOrUndefined(mailboxAddress),
       namespaceId: Option.getOrUndefined(namespace),
     }),
     call: (request) => Organizations.inviteMember(request),
@@ -49,7 +50,7 @@ export const orgInviteCommand = deriveOverride(
         printFields([
           ["Email", email],
           ["Role", role],
-          ["Personal mailbox", mailboxAddress],
+          ["Personal mailbox", mailboxAddress ?? "None"],
           ["Namespace", namespaceId ?? "Whole organization"],
         ]),
     },
@@ -58,6 +59,7 @@ export const orgInviteCommand = deriveOverride(
         ["Invitation", invitation.id],
         ["Email", invitation.email],
         ["Role", invitation.role],
+        ["Personal mailbox", invitation.mailboxAddress ?? "None"],
         ["Namespace", invitation.namespaceId ?? "Whole organization"],
       ]),
   },
@@ -67,9 +69,13 @@ export const orgInviteCommand = deriveOverride(
   ),
   Command.withExamples([
     {
+      command: "samva org invite ada@example.com --role mail_user",
+      description: "Invite a teammate without a mailbox",
+    },
+    {
       command:
         "samva org invite ada@example.com --mailbox-address ada@acme.example --namespace ns_1234567890123456 --role member",
-      description: "Invite a teammate into one namespace",
+      description: "Invite a teammate into one namespace with a personal mailbox",
     },
   ]),
 );
