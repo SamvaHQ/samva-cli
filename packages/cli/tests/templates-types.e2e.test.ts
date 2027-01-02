@@ -40,6 +40,7 @@ const template = (input: {
   projectId: "tproj_1234567890abcdef",
   entryPath: `templates/${input.slug}/email.html`,
   mailboxHistory: null,
+  projectLifecycle: "active",
   status: input.publicationId === null ? "draft" : "published",
   isActive: true,
   publishedAt: input.publicationId === null ? null : now,

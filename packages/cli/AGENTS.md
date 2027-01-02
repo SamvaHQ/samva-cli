@@ -106,6 +106,8 @@ Approvals: read the held action with `actions get` or `needs-you`, review its de
 `actions approve` or `actions deny` with `--review-round` set to the round you observed. Never
 default the round or substitute the latest value. A stale round returns `409`: refresh the action,
 review the new decision, and decide again. The decider must be a person other than the proposer.
+When a teammate has answered since the reply was proposed, approving returns `409` with code
+`conversation_answered`. Read the conversation, then add `--acknowledge` with its newest message id.
 `actions cancel` and `actions retry` need a person signed in with `samva login`; an API key gets
 `403`, so an automation cannot cancel or retry its own send.
 
@@ -134,6 +136,19 @@ configuration against a newer version.
 `samva templates delete` and `samva templates projects delete` are refused with
 `TemplateInUseError` (`409`) while anything references the template, listing reference kinds and
 ids; remove those references first. Sent-message history keeps its snapshots.
+
+`samva templates projects archive <id> --expected-version <n>` closes a project to changes and keeps
+it sending. Read `lifecycleVersion` with `projects get` and what it would meet with
+`projects archive-preview`. Every change to an archived project, deletion included, is refused with
+`project_archived` (`409`) until `projects restore`. `archive_deferred` names work to finish first;
+never save, discard, or delete a share link to clear it without asking. When `retryAt` is set, repeat
+the same command then.
+
+`samva templates transfer preview <id> --to <project-id>` shows what moving one email to another
+project would do; `transfer start` with its `--preview-token` moves it. The id, handle, versions and
+sends stay the same. `transfer_blocked` lists work to finish first and `transfer_changed` asks for a
+new preview. After a lost answer run `transfer get <id>` and the `resume` command it prints, never a
+second `start`.
 
 `samva email domains update <id> --shared false` is refused while a namespace uses one of the
 domain's senders as its default; select another first with

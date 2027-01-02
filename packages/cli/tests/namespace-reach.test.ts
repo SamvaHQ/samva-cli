@@ -132,6 +132,7 @@ describe("namespace reach at the CLI request boundary", () => {
       messageId: null,
       idempotencyKey: null,
       referenceId: null,
+      sourceDraftId: null,
       failureReason: null,
       attempts: 0,
       createdBy: null,

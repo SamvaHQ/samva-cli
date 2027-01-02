@@ -17,6 +17,7 @@ const template = {
   shared: false,
   entryPath: "templates/welcome/email.html",
   mailboxHistory: null,
+  projectLifecycle: "active",
   name: "Welcome",
   slug: "welcome",
   familyId: null,

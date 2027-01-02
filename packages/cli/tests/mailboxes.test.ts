@@ -117,6 +117,8 @@ describe("mailbox command HTTP contracts", () => {
       String(reviewRound),
       "--edit-text",
       "Reviewed reply",
+      "--acknowledge",
+      messageId,
       "--yes",
     ];
     const result = await run(args, { ...action, state: "accepted", send: receipt("accepted") });
@@ -124,12 +126,14 @@ describe("mailbox command HTTP contracts", () => {
     expect(mailboxState.requests[0]?.body).toEqual({
       reviewRound,
       edits: { text: "Reviewed reply" },
+      acknowledgedMessageId: messageId,
     });
     const preview = await run([...args, "--dry-run", "--json"], undefined);
     expect(preview.code, preview.stderr).toBe(0);
     expect(JSON.parse(preview.stdout)).toMatchObject({
       reviewRound,
       edits: { text: "Reviewed reply" },
+      acknowledgedMessageId: messageId,
     });
     expect(mailboxState.requests).toEqual([]);
   });

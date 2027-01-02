@@ -24,6 +24,7 @@ const summary = (id: string, slug: string, channel: string) => ({
   shared: false,
   entryPath: `templates/${slug}/email.html`,
   mailboxHistory: null,
+  projectLifecycle: "active",
   status: "draft",
   isActive: true,
   publishedAt: null,

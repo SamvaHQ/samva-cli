@@ -159,6 +159,20 @@ const apiStatuses: Readonly<Record<string, number>> = {
   GatewayTimeoutError: 504,
 };
 
+/** What to do about a conflict over a template project's state, by the conflict's code. */
+const projectConflictNext: Readonly<Record<string, string>> = {
+  project_archived:
+    "Restore the project with samva templates projects restore before changing it. samva templates projects get shows its lifecycleVersion.",
+  archive_deferred:
+    "Run samva templates projects archive-preview to see what to finish, then archive again. Nothing was discarded.",
+  lifecycle_changed:
+    "Read the project again with samva templates projects get and pass its current lifecycleVersion.",
+  transfer_changed:
+    "Preview the move again with samva templates transfer preview and pass its new previewToken. Nothing moved.",
+  transfer_blocked:
+    "Run samva templates transfer preview to see what stops the move. samva templates transfer get shows an unfinished one.",
+};
+
 export type ApiErrorGuidance = typeof ApiErrorGuidanceSchema.Type;
 
 /**
@@ -316,7 +330,9 @@ export const apiErrorGuidance = (error: unknown): ApiErrorGuidance | undefined =
       break;
     case "ConflictError":
       if (details.resource !== "Message")
-        next = "Read the resource and resolve the conflict before retrying.";
+        next =
+          projectConflictNext[String(details.code)] ??
+          "Read the resource and resolve the conflict before retrying.";
       break;
     default:
       next = "Retry once; if it still fails, run samva feedback send and name the command.";

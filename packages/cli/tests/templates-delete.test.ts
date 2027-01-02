@@ -21,6 +21,7 @@ const template = {
   shared: false,
   entryPath: "templates/welcome/email.html",
   mailboxHistory: null,
+  projectLifecycle: "active",
   status: "draft",
   publishedAt: null,
   brand: null,

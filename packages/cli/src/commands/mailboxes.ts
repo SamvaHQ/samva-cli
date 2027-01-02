@@ -902,16 +902,24 @@ const actionDecision = (verb: "approve" | "deny") => {
       editText: optional("edit-text").pipe(
         Flag.withDescription("Replace the held message text before approving"),
       ),
+      acknowledge: Flag.String("acknowledge").pipe(
+        Flag.withSchema(MessageId),
+        Flag.optional,
+        Flag.withDescription(
+          "The newest message in the conversation you read; required once someone on your team has answered since the reply was proposed",
+        ),
+      ),
       ...tail,
     },
     {
-      prepare: ({ mailbox, actionId, reviewRound, always, editText }) =>
+      prepare: ({ mailbox, actionId, reviewRound, always, editText, acknowledge }) =>
         Effect.succeed({
           id: mailbox,
           actionId,
           reviewRound,
           ...(always ? { always: true as const } : {}),
           ...(Option.isSome(editText) ? { edits: { text: editText.value } } : {}),
+          ...(Option.isSome(acknowledge) ? { acknowledgedMessageId: acknowledge.value } : {}),
         }),
       call: (request) => Mailboxes.approveAction(request),
       failure: (error) =>
@@ -925,6 +933,9 @@ const actionDecision = (verb: "approve" | "deny") => {
           reviewRound: request.reviewRound,
           always: request.always ?? false,
           ...(request.edits === undefined ? {} : { edits: request.edits }),
+          ...(request.acknowledgedMessageId === undefined
+            ? {}
+            : { acknowledgedMessageId: request.acknowledgedMessageId }),
         }),
         render: (request) =>
           Console.log(

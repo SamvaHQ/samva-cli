@@ -9,6 +9,7 @@ import {
   TEMPLATE_STATUS_VALUES,
 } from "@samva/core/shared/enums";
 import type { ReportedDiagnostic } from "@samva/core/shared/template-diagnostics";
+import { TemplateProjectLifecycleFilter } from "@samva/core/templates/project";
 import type { BuildTemplatesResult, TemplateBuildSession } from "@samva/vite/build";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
@@ -41,6 +42,7 @@ import { fromWebsiteCommand } from "./templates/from-website-command";
 import { buildDir } from "./templates/local-build";
 import { exportProject } from "./templates/local-export";
 import { add, clone, credential, init, move, publish } from "./templates/project";
+import * as Projects from "./templates/projects-command";
 import { renderCommand } from "./templates/render-command";
 import { shareLinkCommand } from "./templates/share-link-command";
 import { snapshotCommand } from "./templates/snapshot-command";
@@ -52,6 +54,7 @@ import {
   toolchainFailure,
   type ToolchainEffect,
 } from "./templates/toolchain";
+import { transferCommand } from "./templates/transfer-command";
 import { typesCommand } from "./templates/types-command";
 import { formatFindings, LEGACY_FINDING, UPGRADE_GUIDE } from "./templates/upgrade";
 import { workspaceCommand } from "./templates/workspace";
@@ -584,6 +587,13 @@ const listRemote = deriveOverride(
       Flag.withDescription("Filter by template project id"),
       Flag.optional,
     ),
+    projectLifecycle: Flag.Literals(
+      "project-lifecycle",
+      TemplateProjectLifecycleFilter.literals,
+    ).pipe(
+      Flag.withDescription("Only templates in active projects, or only in archived ones"),
+      Flag.optional,
+    ),
     shared: sharedFilterFlag,
     all: Flag.Boolean("all").pipe(
       Flag.withDescription("Traverse every page (requires --jsonl)"),
@@ -601,6 +611,7 @@ const listRemote = deriveOverride(
       status,
       search,
       projectId,
+      projectLifecycle,
       shared,
     }) => ({
       cursor: Option.getOrUndefined(cursor),
@@ -611,6 +622,7 @@ const listRemote = deriveOverride(
       status: Option.getOrUndefined(status),
       search: Option.getOrUndefined(search),
       projectId: Option.getOrUndefined(projectId),
+      projectLifecycle: Option.getOrUndefined(projectLifecycle),
       ...Option.match(shared, {
         onNone: () => ({}),
         onSome: (value) => ({ shared: value === "true" }),
@@ -872,7 +884,7 @@ const deleteProject = Command.make("delete", {
   json: jsonFlag,
 }).pipe(
   Command.withDescription(
-    "Permanently delete a project, every template in it, its repository and workspace",
+    "Permanently delete a project, every template in it, its repository and workspace; an archived project must be restored first",
   ),
   Command.withExamples([
     { command: "samva templates projects delete $PROJECT_ID --dry-run" },
@@ -930,7 +942,15 @@ const deleteProject = Command.make("delete", {
 );
 const projects = Command.make("projects").pipe(
   Command.withDescription("Manage remote template projects"),
-  Command.withSubcommands([deleteProject]),
+  Command.withSubcommands([
+    Projects.listProjects,
+    Projects.getProject,
+    Projects.projectHistory,
+    Projects.previewProjectArchive,
+    Projects.archiveProject,
+    Projects.restoreProject,
+    deleteProject,
+  ]),
 );
 
 const exportCommand = Command.make("export", {
@@ -1071,6 +1091,7 @@ export const templatesCommand = Command.make("templates").pipe(
     deleteRemote,
     projects,
     shareLinkCommand,
+    transferCommand,
     familiesCommand,
     suggestCommand,
     fromBriefCommand,

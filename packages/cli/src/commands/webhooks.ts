@@ -212,6 +212,7 @@ const logs = deriveOverride(
                     .filter((part) => part !== null)
                     .join("  "),
                 ],
+                [`${label} sent to`, attempt.destination],
                 [
                   `${label} error`,
                   [attempt.errorCode, attempt.errorMessage]

@@ -41,6 +41,7 @@ const template = (id: string, slug: string) => ({
       ? `templates/${slug}.tsx`
       : `${slug === "invitation" ? "emails" : "templates"}/${slug}/email.html`,
   mailboxHistory: null,
+  projectLifecycle: "active",
   name: slug,
   slug,
   familyId: null,

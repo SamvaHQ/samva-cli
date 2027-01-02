@@ -1,3 +1,68 @@
+## @samva/cli-darwin-x64@0.66.0
+
+### See where each webhook attempt was sent
+
+Each attempt in a webhook delivery now has a `destination`, the origin and path the request went to. It stays the same if you later change the endpoint's URL. It is `null` when nothing was sent and for older attempts. `samva webhooks logs` prints it as "sent to".
+
+### Rule-based groups keep their own members
+
+A group with `criteria` now adds and removes people as contacts change, usually within a minute. Each person who joins gets one `contact.joined_group` event. `membershipStatus` says where a group stands. An existing group stays `paused` when updating it would remove people, start a journey or change a scheduled campaign.
+
+Campaigns wait for their groups. If that takes too long, the request returns `409` and you can retry it.
+
+See [Contact groups](https://samva.dev/docs/developers/contact-groups).
+
+### Breaking: a group that a rule uses can't be deleted
+
+`contactGroups.remove` returns `409` while another group's `criteria` reads the group, whether it is hand-picked or rule-based. The message names the groups that use it. Change or delete those rules first, then delete the group. Without this, a rule such as "not in this group" would match everyone.
+
+### Imports from any CSV file show up in import receipts
+
+The dashboard now imports any CSV file and can add people without subscribing them. Those imports appear in the responses you already read:
+
+- `preset` on an import job and in a contact's `importProvenance` can be `csv`.
+- `counts.contactOnly` on an import job counts people added without a subscription.
+
+`contacts.planImport` and `contacts.startImport` work as before.
+
+See [Import a reader list](https://samva.dev/docs/channels/email/list-migration).
+
+### Edit designed drafts without losing the design
+
+**Breaking change.** When `bodyKind` is `designed`, replacing `html` or `text` via `mailboxes.updateDraft` requires `replaceBody: true` and `expectedRevision`. To keep the layout, use `mailboxes.getDraftDesign` and `mailboxes.updateDraftDesign`.
+
+`mailboxes.applyDraftTemplate` copies a published template into an empty draft. Later publications leave the draft unchanged. `mailboxes.writeDraft` and `mailboxes.suggestDraftField` suggest a branded message or field text without saving.
+
+Pass `sourceDraft` to `scheduledMessages.create` to track copies with `mailboxes.listDraftScheduledCopies`. A pending copy prevents a second send.
+
+### Move an email to another template project
+
+`templates.previewTransfer` or `samva templates transfer preview` shows what moving one email would do. `templates.transfer` moves it with its id, slug, versions and sends unchanged. If a move is interrupted, read it with `templates.getTransfer` and finish it with `templates.resumeTransfer`.
+
+Upgrade before you move one: earlier versions do not know the new `ConflictError` codes.
+
+### Send a newsletter issue to exactly the people you reviewed
+
+The `digest` from `campaigns.reviewRun` now covers each person an issue would reach and their address. Pass it as `reviewDigest` and scheduling is refused with `review_changed` if anyone joined, left or changed address. A run that changes before a later start pauses for a new review.
+
+After sending starts, nobody is added. Somebody whose address changed is skipped with the new reason `changed_since_review`. Other campaigns work as before.
+
+### Archive a template project and keep it sending
+
+`templates.archiveProject` or `samva templates projects archive` hides a project and refuses edits, publishing and deletion. Its templates keep sending the versions they use. `templates.restoreProject` opens it again. Preview the archive first to see what blocks it.
+
+Templates now include `projectLifecycle`. Upgrade before you archive a project: earlier versions do not know the new `ConflictError` codes.
+
+### Read a teammate's answer before approving a held reply
+
+Approving a held reply with `mailboxes.approveAction` now returns `409` with the code `conversation_answered` when someone on your team has answered the conversation since the reply was proposed. Read the conversation, then pass its newest message as `acknowledgedMessageId`. In the CLI, add `--acknowledge` to `samva mailboxes actions approve`. Approvals where nobody has answered work as before.
+
+### Breaking: rules decide who is in a rule-based group
+
+`contactGroups.addMembers` and `contactGroups.removeMembers` return `400` for a `dynamic` or `smart` group, since its rule would undo the change. Change the contact or the group's `criteria`, or use a hand-picked group. Hand-picked groups stay editable, including one that another group's rule uses.
+
+`contactGroups.create` and `contactGroups.update` return `400` for a rule with an unknown field, an operator that doesn't fit it, or a group that depends on itself.
+
 ## @samva/cli-darwin-x64@0.65.0
 
 ### Follow a decision across conversations

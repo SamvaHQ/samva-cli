@@ -17,6 +17,7 @@ const template = {
   projectId: "tproj_1234567890abcdef",
   entryPath: "templates/welcome/email.html",
   mailboxHistory: null,
+  projectLifecycle: "active",
   name: "Example welcome",
   slug: "example-welcome",
   familyId: null,
